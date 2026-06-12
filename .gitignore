@@ -1,0 +1,51 @@
+
+# macOS
+.DS_Store
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# temporary files
+tmp/
+*/tmp/
+**/tmp/
+
+# model checkpoints
+*.pth
+*.pt
+*.ckpt
+
+# logs
+*.log
+runs/
+outputs/
+checkpoints/
+
+# binary/media/demo files
+*.jpg
+*.jpeg
+*.png
+*.gif
+*.zip
+*.tar
+*.tar.gz
+
+# model checkpoints
+*.pth
+*.pt
+*.ckpt
+
+# generated files
+.DS_Store
+__pycache__/
+*.pyc
+tmp/
+*/tmp/
+**/tmp/
+baseline/PanoFormer/PanoFormer/tmp_s2d3d/
+baseline/extra/
+*structure3d*
+*structured3d*
+*Structured3D*

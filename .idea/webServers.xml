@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="WebServers">
+    <option name="servers">
+      <webServer id="6d3f3c93-1bd5-4842-9e98-ebbadd90ff6e" name="v100" url="">
+        <fileTransfer rootFolder="/workspace/yangwenzhao/pano360D" accessType="SFTP" host="172.31.214.221" port="10054" sshConfigId="9b6b9fba-dadd-46dd-a56b-e73018ebf546" sshConfig="root@172.31.214.221:10054 password">
+          <advancedOptions>
+            <advancedOptions dataProtectionLevel="Private" passiveMode="true" shareSSLContext="true" />
+          </advancedOptions>
+        </fileTransfer>
+      </webServer>
+      <webServer id="c2c25dd1-9a3a-4af2-9d32-3f49c0c8e5de" name="ywz">
+        <fileTransfer accessType="SFTP" host="172.31.214.221" port="10056" sshConfigId="5fbd8179-680c-4eaf-81c9-b77b71f92f19" sshConfig="root@172.31.214.221:10056 password">
+          <advancedOptions>
+            <advancedOptions dataProtectionLevel="Private" passiveMode="true" shareSSLContext="true" />
+          </advancedOptions>
+        </fileTransfer>
+      </webServer>
+    </option>
+  </component>
+</project>

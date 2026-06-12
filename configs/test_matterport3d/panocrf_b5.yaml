@@ -1,0 +1,55 @@
+test_dataset:
+  name: matterport3d
+  root_path: /workspace/datasets/Matterport3D_panorama
+  list_path: /workspace/ywz/pano360D/datasets/matterport3d_val.txt
+  args:
+    height: 512
+    width: 1024
+    repeat: 1
+    augment_color: False
+    augment_flip: False
+    augment_rotation: False
+  batch_size: 1
+  num_workers: 4
+
+model:
+  name: fixed_panocrf
+  args:
+    arch_path: ./tmp/search_matterport3d/arch_base.yaml
+    min_depth: 0.1
+    max_depth: 10.0
+    rotation: True
+    localconv: True
+    interact: True
+    spherical_decay: True
+    spherical_decay_layers: [layer3, layer2, layer1, layer0]
+    spherical_decay_renorm: False
+
+eval_align:
+  enabled: true
+  mode: scale_shift
+eval_tta:
+  enabled: false
+eval_output:
+  enabled: true
+  save_dir: ./tmp/eval_matterport3d
+  save_result: true
+  save_preds: false
+  save_depth_png: false
+  depth_png_min: 0.1
+  depth_png_max: 10.0
+  depth_png_cmap: turbo
+postprocess:
+  guided_upsample:
+    enabled: false
+    radius: 2
+    sigma_spatial: 1.5
+    sigma_color: 0.08
+    blend: 0.8
+    apply_to_train: false
+    apply_to_val: true
+    apply_to_eval: true
+
+amp: True
+
+load_weights_dir: /workspace/ywz/pano360D/tmp/retrain_base_matterport3d/best

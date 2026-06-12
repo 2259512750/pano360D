@@ -1,0 +1,46 @@
+base_config: ../supernet_train_holicity/supernet_train.yaml
+
+supernet_checkpoint: ./tmp/supernet_holicity/best
+
+model:
+  name: supernet_hybrid_panocrf
+  args:
+    min_depth: 0.1
+    max_depth: 40.0
+    rotation: true
+    localconv: true
+    interact: true
+    dropout: 0.3
+    spherical_decay: true
+    spherical_decay_layers: [layer3, layer2, layer1, layer0]
+    spherical_decay_renorm: false
+
+eval_align:
+  enabled: true
+  mode: mae_scale_shift
+eval_depth:
+  min_depth: 0.1
+  max_depth: 20.0
+
+search:
+  random_seed: 3407
+  objective_keys: [abs_rel, params_m, latency_ms]
+  population_size: 48
+  generations: 100
+  crossover_prob: 0.90
+  mutation_prob: 0.10
+  tournament_size: 2
+  keep_initial_extremes: true
+
+  max_eval_batches: 50
+  amp: true
+  use_latency: true
+  latency_batch_size: 1
+  latency_warmup: 20
+  latency_iters: 50
+
+  use_data_parallel: false
+  export_top_k: 10
+  export_representatives: true
+  representative_resource_key: auto
+  save_dir: ./tmp/search_holicity

@@ -1,0 +1,27 @@
+pytorch==1.7.1
+torchvision~=0.15.1
+tensorboardx==2.2 
+pyyaml
+timm~=0.6.13
+tqdm~=4.65.0
+scipy~=1.10.1
+numpy~=1.24.2
+opencv-python-headless
+
+
+
+        ctu |     p_rms |       mre |       mae |      abs_ |   abs_rel |    sq_rel |       rms |   rms_log |     log10 |        a1 |        a2 |        a3 |
+&   0.43102 &   0.54372 &   0.57844 &   0.21903 &   0.40565 &   0.21903 &   0.57844 &   0.74781 &   0.12144 &   0.05760 &   0.79266 &   0.94234 &   0.97544
+
+
+        ctu |     p_rms |       mre |       mae |      abs_ |   abs_rel |    sq_rel |       rms |   rms_log |     log10 |        a1 |        a2 |        a3 |
+&   0.41608 &   0.52124 &   0.56910 &   0.21774 &   0.38513 &   0.21774 &   0.56910 &   0.71772 &   0.11789 &   0.05460 &   0.82394 &   0.94187 &   0.97306
+
+opencv-python~=4.7.0.72
+open3d~=0.17.0
+matplotlib~=3.7.1
+torch~=2.0.0
+einops~=0.6.0
+SimpleITK~=2.2.1
+MedPy~=0.4.0
+Pillow~=9.5.0

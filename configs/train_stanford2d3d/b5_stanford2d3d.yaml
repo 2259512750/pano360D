@@ -1,0 +1,69 @@
+train_dataset:
+  name: stanford2d3d
+  root_path: /workspace/datasets/stanford2d3d/compat
+  list_path: /workspace/ywz/pano360D/datasets/stanford2d3d_train.txt
+  args:
+    height: 512
+    width: 1024
+    repeat: 10
+    augment_color: True
+    augment_flip: True
+    augment_rotation: True
+  batch_size: 8
+  num_workers: 8
+
+val_dataset:
+  name: stanford2d3d
+  root_path: /workspace/datasets/stanford2d3d/compat
+  list_path: /workspace/ywz/pano360D/datasets/stanford2d3d_val.txt
+  args:
+    height: 512
+    width: 1024
+    repeat: 1
+    augment_color: False
+    augment_flip: False
+    augment_rotation: False
+  batch_size: 1
+  num_workers: 4
+
+model:
+  name: hybrid_panocrf
+  args:
+#    encoder: efficientnet
+    min_depth: 0.1
+    max_depth: 8.0
+    crf_depth: 2
+    rotation: True
+    localconv: True
+    interact: False
+    dropout: 0.0
+    spherical_decay: True
+    spherical_decay_layers: [layer3, layer2, layer1, layer0]
+    spherical_decay_renorm: False
+
+loss: silog
+
+amp: True
+eval_align:
+  enabled: true
+  mode: scale_shift
+eval_tta:
+  enabled: false
+postprocess:
+  guided_upsample:
+    enabled: false
+    radius: 2
+    sigma_spatial: 1.5
+    sigma_color: 0.08
+    blend: 0.8
+    apply_to_train: false
+    apply_to_val: true
+    apply_to_eval: true
+optimizer:
+  lr: 1.e-4
+  weight_decay: 0.0
+epoch_max: 60
+log_frequency: 1000
+
+epoch_val: 1
+epoch_save: 10

@@ -1,0 +1,5 @@
+BASE: ['train_cfg.yaml']
+DATA:
+  DATASET_NAME: "Matterport3D"
+MODEL:
+  MAX_DEPTH: 10.0

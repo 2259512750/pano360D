@@ -1,0 +1,5 @@
+BASE: ['train_cfg.yaml']
+DATA:
+  DATASET_NAME: "Holicity"
+MODEL:
+  MAX_DEPTH: 40.0

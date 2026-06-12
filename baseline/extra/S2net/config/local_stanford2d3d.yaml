@@ -1,0 +1,5 @@
+BASE: ['train_cfg.yaml']
+DATA:
+  DATASET_NAME: "Stanford3D"
+MODEL:
+  MAX_DEPTH: 8.0

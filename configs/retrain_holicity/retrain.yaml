@@ -1,0 +1,75 @@
+train_dataset:
+  name: holicity
+  root_path: /workspace/datasets/holicity/
+  list_path: /workspace/ywz/pano360D/datasets/holicity_train.txt
+  args:
+    height: 256
+    width: 512
+    augment_color: true
+    augment_flip: true
+    augment_rotation: true
+  batch_size: 8
+  num_workers: 8
+val_dataset:
+  name: holicity
+  root_path: /workspace/datasets/holicity/
+  list_path: /workspace/ywz/pano360D/datasets/holicity_val.txt
+  args:
+    height: 256
+    width: 512
+    augment_color: false
+    augment_flip: false
+    augment_rotation: false
+  batch_size: 8
+  num_workers: 8
+model:
+  name: fixed_panocrf
+  args:
+    arch_path: ./tmp/search_holicity/arch_base.yaml
+    min_depth: 0.1
+    max_depth: 40.0
+    rotation: true
+    localconv: true
+    interact: true
+    dropout: 0.3
+    spherical_decay: true
+    spherical_decay_layers: [layer3, layer2, layer1, layer0]
+    spherical_decay_renorm: false
+retrain:
+  decoder_init: scratch
+  supernet_checkpoint: ./tmp/supernet_holicity/best
+loss: berhu_grad
+loss_args:
+  grad_weight: 1.0
+optimizer:
+  lr: 1.e-4
+  weight_decay: 1.0e-4
+scheduler:
+  name: warmup_cosine
+  milestones: [40, 60]
+  gamma: 0.1
+  warmup_epochs: 5
+  min_lr: 1.0e-6
+eval_align:
+  enabled: true
+  mode: mae_scale_shift
+eval_depth:
+  min_depth: 0.1
+  max_depth: 20.0
+eval_tta:
+  enabled: false
+postprocess:
+  guided_upsample:
+    enabled: true
+    radius: 2
+    sigma_spatial: 1.5
+    sigma_color: 0.08
+    blend: 0.8
+    apply_to_train: false
+    apply_to_val: true
+    apply_to_eval: true
+amp: true
+epoch_max: 100
+log_frequency: 1000
+epoch_val: 1
+epoch_save: 5

@@ -30,7 +30,7 @@ import shutil
 import torchvision.utils as vutils 
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-from pano360d_eval import Evaluator, dataset_depth_range, default_align_config
+from pano360d_eval import Evaluator, dataset_depth_range, dataset_valid_depth_range, default_align_config
 
 parser = argparse.ArgumentParser(description='360Transformer')
 parser.add_argument('--dataset', default='stanford2d3d', choices=['matterport3d', 'stanford2d3d', 'holicity'],
@@ -47,6 +47,8 @@ parser.add_argument('--epochs', type=int, default=100,
                     help='number of epochs to train')
 parser.add_argument('--batch', type=int, default=8,
                     help='number of batch to train')
+parser.add_argument('--val_batch', type=int, default=48,
+                    help='validation batch size')
 parser.add_argument('--visualize_interval', type=int, default=20,
                     help='number of batch to train')
 parser.add_argument('--val_interval', type=int, default=1,
@@ -82,6 +84,7 @@ parser.add_argument('--seed', type=int, default=42, metavar='S',
 args = parser.parse_args()
 args.cuda = not args.no_cuda and torch.cuda.is_available()
 min_depth_meters, max_depth_meters = dataset_depth_range(args.dataset)
+valid_min_depth_meters, valid_max_depth_meters = dataset_valid_depth_range(args.dataset)
 median_align, align_mode, fit_min, fit_max = default_align_config(args.dataset)
 evaluator = Evaluator(
     median_align=median_align,
@@ -127,6 +130,7 @@ val_file_list = args.testfile # File with list of validation files
 #------------------------------------
 #-------------------------------------------------------------------
 batch_size = args.batch
+val_batch_size = args.val_batch
 visualize_interval = args.visualize_interval
 init_lr = args.lr
 fov = (args.fov, args.fov)#(48, 48)
@@ -150,9 +154,9 @@ train_dataloader = torch.utils.data.DataLoader(
 val_dataloader = torch.utils.data.DataLoader(
 	dataset=Dataset(
 		root_path=input_dir, 
-		path_to_img_list=val_file_list,
+	path_to_img_list=val_file_list,
         dataset=args.dataset),
-	batch_size=2,
+	batch_size=val_batch_size,
 	shuffle=False,
 	num_workers=8,
 	drop_last=False)
@@ -174,6 +178,7 @@ scaler = GradScaler(enabled=use_amp)
 #----------------------------------------------------------
 
 print('## Batch size: {}'.format(batch_size))
+print('## validation batch size: {}'.format(val_batch_size))
 print('## learning rate: {}'.format(init_lr))  
 print('## AMP enabled:', use_amp)
 print('## patch size:', patch_size) 
@@ -344,7 +349,7 @@ def main():
                     depth_prediction = equi_outputs.detach().cpu().numpy()
                     equi_gt = depth.detach().cpu().numpy()
                     error_img = error.detach().cpu().numpy()
-                    depth_prediction[depth_prediction > max_depth_meters] = 0
+                    depth_prediction[depth_prediction > valid_max_depth_meters] = 0
 
                     # Save raw 3D point clouds only for visualized batches.
                     coords = np.stack(np.meshgrid(range(w), range(h)), -1)
@@ -365,17 +370,18 @@ def main():
                     error_img = error_img[0, 0, :, :] 
                     gtxyz_np = predxyz[0, ...]
                     predxyz_np = predxyz[0, ...]
+                    rgb_u8 = np.clip(rgb_img * 255.0, 0, 255).astype(np.uint8)
                     cv2.imwrite('{}/test_equi_rgb_{}.png'.format(result_view_dir, batch_idx),
-                                rgb_img*255)
+                                rgb_u8)
                     plot.imsave('{}/test_equi_pred_{}.png'.format(result_view_dir, batch_idx),
                                 depth_pred_img, cmap="jet")
                     plot.imsave('{}/test_equi_gt_{}.png'.format(result_view_dir, batch_idx),
                                 depth_gt_img, cmap="jet")
                     plot.imsave('{}/test_error_{}.png'.format(result_view_dir, batch_idx),
                                 error_img, cmap="jet")
-                    rgb_img = np.reshape(rgb_img*255, (-1, 3)).astype(np.uint8)
-                    write_ply('{}/test_gt_{}'.format(result_view_dir, batch_idx), [gtxyz_np, rgb_img], ['x', 'y', 'z', 'blue', 'green', 'red'])
-                    write_ply('{}/test_pred_{}'.format(result_view_dir, batch_idx), [predxyz_np, rgb_img], ['x', 'y', 'z', 'blue', 'green', 'red'])
+                    rgb_ply = np.reshape(rgb_u8, (-1, 3))
+                    write_ply('{}/test_gt_{}'.format(result_view_dir, batch_idx), [gtxyz_np, rgb_ply], ['x', 'y', 'z', 'blue', 'green', 'red'])
+                    write_ply('{}/test_pred_{}'.format(result_view_dir, batch_idx), [predxyz_np, rgb_ply], ['x', 'y', 'z', 'blue', 'green', 'red'])
                 #equi_mask *= mask            
                 compute_eval_metrics(equi_outputs, depth, mask)
                 if "err/abs_rel" in evaluator.metrics and "err/rms" in evaluator.metrics:

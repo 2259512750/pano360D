@@ -45,3 +45,9 @@ tmp/
 */tmp/
 **/tmp/
 baseline/PanoFormer/PanoFormer/tmp_s2d3d/
+
+# exclude Structured3D dataset/config/split files from GitHub upload
+*structure3d*
+*structured3d*
+*Structure3D*
+*Structured3D*

@@ -16,6 +16,7 @@ from network.model import Panoformer
 from stanford2d3d import Stanford2D3D
 from metrics import (
     dataset_depth_range,
+    dataset_valid_depth_range,
     default_align_config,
     default_result_dir,
     sample_ids_from_pairs,
@@ -61,7 +62,8 @@ def main(args):
         "stanford2d3d": Stanford2D3D,
         "holicity": Holicity,
     }
-    min_depth, max_depth = dataset_depth_range(args.dataset, args.min_depth, args.max_depth)
+    min_depth, max_depth = dataset_valid_depth_range(args.dataset, args.min_depth, args.max_depth)
+    eval_min_depth, eval_max_depth = dataset_depth_range(args.dataset)
     dataset = datasets[args.dataset](
         args.data_path,
         args.list_path,
@@ -104,8 +106,8 @@ def main(args):
     evaluator = Evaluator(
         median_align=median_align,
         align_mode=align_mode,
-        min_depth=min_depth,
-        max_depth=max_depth,
+        min_depth=eval_min_depth,
+        max_depth=eval_max_depth,
         align_fit_min_depth=fit_min,
         align_fit_max_depth=fit_max,
     )

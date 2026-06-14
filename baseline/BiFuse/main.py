@@ -28,13 +28,13 @@ parser.add_argument('--checkpoint_dir', default='./save', type=str,
 parser.add_argument('--output_dir', default='My_Test_Result', type=str,
                     help='Directory for saved predictions.')
 parser.add_argument('--max_depth', default=None, type=float,
-                    help='Depth cap in meters. Defaults to Matterport3D=10m, Stanford2D3D=8m, Holicity=40m.')
+                    help='Depth cap in meters. Defaults to Matterport3D=10m, Stanford2D3D=8m, Holicity=80m.')
 parser.add_argument('--nocrop', action='store_true', help='Disable cropping')
 args = parser.parse_args()
 
 
 def dataset_max_depth(dataset):
-    return {'matterport3d': 10.0, 'stanford2d3d': 8.0, 'holicity': 40.0}.get(dataset, 10.0)
+    return {'matterport3d': 10.0, 'stanford2d3d': 8.0, 'holicity': 80.0}.get(dataset, 10.0)
 
 
 def safe_stem(path):

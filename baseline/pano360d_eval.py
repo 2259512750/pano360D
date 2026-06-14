@@ -12,8 +12,22 @@ DATASET_DEPTH_RANGE = {
 }
 
 
+DATASET_VALID_DEPTH_RANGE = {
+    **DATASET_DEPTH_RANGE,
+    "holicity": (0.1, 80.0),
+}
+
+
 def dataset_depth_range(dataset, min_depth=None, max_depth=None):
     default_min, default_max = DATASET_DEPTH_RANGE.get(str(dataset).lower(), (0.1, 10.0))
+    return (
+        default_min if min_depth is None else float(min_depth),
+        default_max if max_depth is None else float(max_depth),
+    )
+
+
+def dataset_valid_depth_range(dataset, min_depth=None, max_depth=None):
+    default_min, default_max = DATASET_VALID_DEPTH_RANGE.get(str(dataset).lower(), (0.1, 10.0))
     return (
         default_min if min_depth is None else float(min_depth),
         default_max if max_depth is None else float(max_depth),
@@ -141,7 +155,13 @@ def compute_depth_metrics(
     else:
         mask = mask > 0
 
-    valid = mask & torch.isfinite(gt) & torch.isfinite(pred)
+    valid = (
+        mask
+        & torch.isfinite(gt)
+        & torch.isfinite(pred)
+        & (gt >= min_depth)
+        & (gt <= max_depth)
+    )
     gt = gt[valid]
     pred = pred[valid]
     if pred.numel() == 0:
@@ -274,7 +294,6 @@ class Evaluator(object):
 
 def build_evaluator_from_config(config, dataset_name=None, default_median_align=True):
     eval_cfg = config.get("eval_align", {}) or {}
-    model_args = config.get("model", {}).get("args", {})
     if dataset_name is None:
         dataset_name = (
             config.get("test_dataset", {}).get("name")
@@ -282,11 +301,10 @@ def build_evaluator_from_config(config, dataset_name=None, default_median_align=
             or config.get("train_dataset", {}).get("name")
         )
 
-    min_depth, max_depth = dataset_depth_range(
-        dataset_name,
-        model_args.get("min_depth", None),
-        model_args.get("max_depth", None),
-    )
+    eval_depth_cfg = config.get("eval_depth", {}) or {}
+    default_min_depth, default_max_depth = dataset_depth_range(dataset_name)
+    min_depth = float(eval_depth_cfg.get("min_depth", default_min_depth))
+    max_depth = float(eval_depth_cfg.get("max_depth", default_max_depth))
     median_align, align_mode, fit_min, fit_max = default_align_config(
         dataset_name,
         eval_cfg.get("mode", None),

@@ -22,7 +22,12 @@ from utils import post_process_depth, flip_lr, silog_loss, compute_errors, eval_
 from networks.NewCRFDepth import NewCRFDepth
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
-from pano360d_eval import compute_depth_metrics, dataset_depth_range, default_align_config
+from pano360d_eval import (
+    compute_depth_metrics,
+    dataset_depth_range,
+    dataset_valid_depth_range,
+    default_align_config,
+)
 
 
 parser = argparse.ArgumentParser(description='NeWCRFs PyTorch implementation.', fromfile_prefix_chars='@')
@@ -101,10 +106,13 @@ else:
     args = parser.parse_args()
 
 if args.dataset == 'pano360d':
-    pano_min_depth, pano_max_depth = dataset_depth_range(args.pano_dataset)
-    args.min_depth_eval = pano_min_depth
-    args.max_depth = pano_max_depth
-    args.max_depth_eval = pano_max_depth
+    pano_eval_min_depth, pano_eval_max_depth = dataset_depth_range(args.pano_dataset)
+    pano_valid_min_depth, pano_valid_max_depth = dataset_valid_depth_range(args.pano_dataset)
+    args.min_depth_eval = pano_eval_min_depth
+    args.max_depth = pano_valid_max_depth
+    args.max_depth_eval = pano_eval_max_depth
+    args.min_depth_mask = pano_valid_min_depth
+    args.max_depth_mask = pano_valid_max_depth
 
 if args.dataset == 'kitti' or args.dataset == 'nyu' or args.dataset == 'pano360d':
     from dataloaders.dataloader import NewDataLoader
@@ -148,7 +156,10 @@ def online_eval(model, dataloader_eval, gpu, ngpus, post_process=False):
         pred_depth[np.isinf(pred_depth)] = args.max_depth_eval
         pred_depth[np.isnan(pred_depth)] = args.min_depth_eval
 
-        valid_mask = np.logical_and(gt_depth >= args.min_depth_eval, gt_depth <= args.max_depth_eval)
+        if args.dataset == 'pano360d':
+            valid_mask = np.logical_and(gt_depth >= args.min_depth_mask, gt_depth <= args.max_depth_mask)
+        else:
+            valid_mask = np.logical_and(gt_depth >= args.min_depth_eval, gt_depth <= args.max_depth_eval)
 
         if args.garg_crop or args.eigen_crop:
             gt_height, gt_width = gt_depth.shape
@@ -340,7 +351,7 @@ def main_worker(gpu, ngpus_per_node, args):
                 depth_est = model(image)
 
             if args.dataset == 'pano360d':
-                mask = (depth_gt >= args.min_depth_eval) & (depth_gt <= args.max_depth_eval)
+                mask = (depth_gt >= args.min_depth_mask) & (depth_gt <= args.max_depth_mask)
             elif args.dataset == 'nyu':
                 mask = depth_gt > 0.1
             else:

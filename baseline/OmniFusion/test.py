@@ -9,6 +9,7 @@ from torch.nn.modules.module import register_module_full_backward_hook
 import torch.nn.parallel
 import torch.optim as optim
 import torch.nn.functional as F
+from torch.cuda.amp import autocast
 from torch.utils.tensorboard import SummaryWriter
 import numpy as np
 import time
@@ -35,6 +36,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 from pano360d_eval import (
     Evaluator,
     dataset_depth_range,
+    dataset_valid_depth_range,
     default_align_config,
     default_result_dir,
     sample_ids_from_pairs,
@@ -54,6 +56,8 @@ parser.add_argument('--testfile', default='/workspace/ywz/pano360D/datasets/stan
                     help='validation file name')
 parser.add_argument('--visualize_interval', type=int, default=20,
                     help='number of batch to train')
+parser.add_argument('--batch_size', type=int, default=48,
+                    help='test batch size')
 parser.add_argument('--patchsize', type=list, default=(256, 256),
                     help='patch size')
 parser.add_argument('--fov', type=float, default=80,
@@ -72,6 +76,10 @@ parser.add_argument('--result_root', default=None,
                     help='Override result root. Defaults to baseline/result.')
 parser.add_argument('--save_preds', action='store_true',
                     help='Save resized raw prediction depth maps as .npy files.')
+parser.add_argument('--amp', dest='amp', action='store_true', default=True,
+                    help='enable CUDA automatic mixed precision')
+parser.add_argument('--no_amp', dest='amp', action='store_false',
+                    help='disable CUDA automatic mixed precision')
 parser.add_argument('--tensorboard_path', default='logs',
                     help='tensorboard path')
 parser.add_argument('--no-cuda', action='store_true', default=False,
@@ -81,6 +89,7 @@ parser.add_argument('--seed', type=int, default=42, metavar='S',
 args = parser.parse_args()
 args.cuda = not args.no_cuda and torch.cuda.is_available()
 min_depth_meters, max_depth_meters = dataset_depth_range(args.dataset)
+valid_min_depth_meters, valid_max_depth_meters = dataset_valid_depth_range(args.dataset)
 median_align, align_mode, fit_min, fit_max = default_align_config(args.dataset)
 evaluator = Evaluator(
     median_align=median_align,
@@ -118,9 +127,9 @@ iters = args.iter
 val_dataloader = torch.utils.data.DataLoader(
 	dataset=Dataset(
 		root_path=input_dir, 
-		path_to_img_list=val_file_list,
+	path_to_img_list=val_file_list,
         dataset=args.dataset),
-	batch_size=2,
+	batch_size=args.batch_size,
 	shuffle=False,
 	num_workers=8,
 	drop_last=False)
@@ -130,7 +139,7 @@ val_dataloader = torch.utils.data.DataLoader(
 #first network, coarse depth estimation
 # option 1, resnet 360 
 num_gpu = torch.cuda.device_count()
-network = spherical_fusion()
+network = spherical_fusion(nrows=nrows, npatches=npatches_dict[nrows], patch_size=patch_size, fov=fov)
 network = convert_model(network)
 # parallel on multi gpu
 network = nn.DataParallel(network)
@@ -139,13 +148,19 @@ if args.checkpoint is not None:
 else:
     ckpt_path = args.save_path + '/checkpoints/checkpoint_best.pth'
 ckpt = torch.load(ckpt_path)
-
+if isinstance(ckpt, dict):
+    ckpt = ckpt.get("model", ckpt.get("state_dict", ckpt))
+if not any(k.startswith("module.") for k in ckpt.keys()):
+    ckpt = {"module." + k: v for k, v in ckpt.items()}
 network.load_state_dict(ckpt)
 network.cuda()
+use_amp = bool(args.amp) and args.cuda
 
 #----------------------------------------------------------
 print('## patch size:', patch_size) 
 print('## fov:', args.fov)
+print('## batch size:', args.batch_size)
+print('## AMP enabled:', use_amp)
 print('## Number of first model parameters: {}'.format(sum([p.data.nelement() for p in network.parameters() if p.requires_grad is True])))
 #--------------------------------------------------
 
@@ -201,13 +216,17 @@ def main():
     global_step = 0
     global_val = 0
     network.eval()
-    for batch_idx, (rgb, depth, mask) in tqdm(enumerate(val_dataloader)):
+    pbar = tqdm(val_dataloader, total=len(val_dataloader))
+    pbar.set_description("Testing")
+    for batch_idx, (rgb, depth, mask) in enumerate(pbar):
         bs, _, h, w = rgb.shape
         rgb, depth, mask = rgb.cuda(), depth.cuda(), mask.cuda()
         
         with torch.no_grad():
-            equi_outputs_list = network(rgb, iter=iters)
+            with autocast(enabled=use_amp):
+                equi_outputs_list = network(rgb, iter=iters)
             equi_outputs = equi_outputs_list[-1]
+            equi_outputs = equi_outputs.float()
             if pred_dir is not None:
                 sample_ids = sample_ids_from_pairs(
                     getattr(val_dataloader.dataset, "image_list", None),
@@ -219,43 +238,48 @@ def main():
             error[error < 0.1] = 0
                     
             compute_eval_metrics(equi_outputs, depth, mask)
-            rgb_img = rgb.detach().cpu().numpy()
-            depth_prediction = equi_outputs.detach().cpu().numpy()
-            equi_gt = depth.detach().cpu().numpy()
-            error_img = error.detach().cpu().numpy()
-            depth_prediction[depth_prediction > max_depth_meters] = 0
-            
-            # save raw 3D point cloud reconstruction as ply file
-            coords = np.stack(np.meshgrid(range(w), range(h)), -1)
-            coords = np.reshape(coords, [-1, 2])
-            coords += 1
-            uv = coords2uv(coords, w, h)          
-            xyz = uv2xyz(uv) 
-            xyz = torch.from_numpy(xyz).to(rgb.device)
-            xyz = xyz.unsqueeze(0).repeat(bs, 1, 1)
-            gtxyz = xyz * depth.reshape(bs, w*h, 1)    
-            predxyz = xyz * equi_outputs.reshape(bs, w*h, 1)
-            gtxyz = gtxyz.detach().cpu().numpy()
-            predxyz = predxyz.detach().cpu().numpy()   
-            #error = error.detach().cpu().numpy()
+            pbar.set_postfix({
+                'abs_rel': '{:.4f}'.format(evaluator.metrics["err/abs_rel"].avg.item()),
+                'rms': '{:.4f}'.format(evaluator.metrics["err/rms"].avg.item()),
+            })
             if batch_idx % 20 == 0:
+                rgb_img = rgb.detach().cpu().numpy()
+                depth_prediction = equi_outputs.detach().cpu().numpy()
+                equi_gt = depth.detach().cpu().numpy()
+                error_img = error.detach().cpu().numpy()
+                depth_prediction[depth_prediction > valid_max_depth_meters] = 0
+
+                # Save raw 3D point clouds only for visualized batches.
+                coords = np.stack(np.meshgrid(range(w), range(h)), -1)
+                coords = np.reshape(coords, [-1, 2])
+                coords += 1
+                uv = coords2uv(coords, w, h)
+                xyz = uv2xyz(uv)
+                xyz = torch.from_numpy(xyz).to(rgb.device)
+                xyz = xyz.unsqueeze(0).repeat(bs, 1, 1)
+                gtxyz = xyz * depth.reshape(bs, w*h, 1)
+                predxyz = xyz * equi_outputs.reshape(bs, w*h, 1)
+                gtxyz = gtxyz.detach().cpu().numpy()
+                predxyz = predxyz.detach().cpu().numpy()
+
                 rgb_img = rgb_img[0, :, :, :].transpose(1, 2, 0)
                 depth_pred_img = depth_prediction[0, 0, :, :]
                 depth_gt_img = equi_gt[0, 0, :, :]
                 error_img = error_img[0, 0, :, :] 
                 gtxyz_np = predxyz[0, ...]
                 predxyz_np = predxyz[0, ...]
+                rgb_u8 = np.clip(rgb_img * 255.0, 0, 255).astype(np.uint8)
                 cv2.imwrite('{}/test_equi_rgb_{}.png'.format(result_view_dir, batch_idx),
-                            rgb_img*255)
+                            rgb_u8)
                 plot.imsave('{}/test_equi_pred_{}.png'.format(result_view_dir, batch_idx),
                             depth_pred_img, cmap="jet")
                 plot.imsave('{}/test_equi_gt_{}.png'.format(result_view_dir, batch_idx),
                             depth_gt_img, cmap="jet")
                 plot.imsave('{}/test_error_{}.png'.format(result_view_dir, batch_idx),
                             error_img, cmap="jet")
-                rgb_img = np.reshape(rgb_img*255, (-1, 3)).astype(np.uint8)
-                write_ply('{}/test_gt_{}'.format(result_view_dir, batch_idx), [gtxyz_np, rgb_img], ['x', 'y', 'z', 'blue', 'green', 'red'])
-                write_ply('{}/test_pred_{}'.format(result_view_dir, batch_idx), [predxyz_np, rgb_img], ['x', 'y', 'z', 'blue', 'green', 'red'])
+                rgb_ply = np.reshape(rgb_u8, (-1, 3))
+                write_ply('{}/test_gt_{}'.format(result_view_dir, batch_idx), [gtxyz_np, rgb_ply], ['x', 'y', 'z', 'blue', 'green', 'red'])
+                write_ply('{}/test_pred_{}'.format(result_view_dir, batch_idx), [predxyz_np, rgb_ply], ['x', 'y', 'z', 'blue', 'green', 'red'])
             
     evaluator.print(result_view_dir)
     print("Saved result to:", os.path.join(result_view_dir, "result.txt"))

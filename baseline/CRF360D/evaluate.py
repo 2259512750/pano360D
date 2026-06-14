@@ -15,7 +15,7 @@ from networks import *
 import datasets
 from metrics import (
     build_evaluator_from_config,
-    dataset_depth_range,
+    dataset_valid_depth_range,
     default_result_dir,
     sample_ids_from_pairs,
     save_prediction_batch,
@@ -43,7 +43,7 @@ def main(config):
     cf_test = config['test_dataset']
     dataset = datasets_dict[cf_test['name']]
     model_args = config.get("model", {}).get("args", {})
-    min_depth, max_depth = dataset_depth_range(
+    min_depth, max_depth = dataset_valid_depth_range(
         cf_test["name"],
         model_args.get("min_depth", None),
         model_args.get("max_depth", None),

@@ -50,7 +50,7 @@ class Dataset(torch.utils.data.Dataset):
         self.pano_w = 1024
         self.pano_h = 512
         self.min_depth = 0.1
-        self.max_depth = {"matterport3d": 10.0, "stanford2d3d": 8.0, "holicity": 40.0}[dataset]
+        self.max_depth = {"matterport3d": 10.0, "stanford2d3d": 8.0, "holicity": 80.0}[dataset]
 
     def __len__(self):
         return len(self.image_list)

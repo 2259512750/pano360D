@@ -29,7 +29,13 @@ from utils import coords2uv, uv2xyz
 PANO360D_BASELINE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 if PANO360D_BASELINE_DIR not in sys.path:
     sys.path.insert(0, PANO360D_BASELINE_DIR)
-from pano360d_eval import default_result_dir, sample_id_from_path, save_prediction_batch
+from pano360d_eval import (
+    dataset_depth_range,
+    dataset_valid_depth_range,
+    default_result_dir,
+    sample_id_from_path,
+    save_prediction_batch,
+)
 
 def gradient(x):
     gradient_model = loss_g.Gradient_Net()
@@ -89,9 +95,8 @@ def create_weight(height=256, width=512):
 
 
 def dataset_max_depth(dataset, override=None):
-    if override is not None:
-        return float(override)
-    return {"matterport3d": 10.0, "stanford2d3d": 8.0, "holicity": 40.0}.get(dataset, 10.0)
+    _, max_depth = dataset_valid_depth_range(dataset, max_depth=override)
+    return max_depth
 
 
 def _read_pano360d_pairs(list_file):
@@ -172,7 +177,7 @@ class Pano360DSplitDataset(torch.utils.data.Dataset):
             "rgb": rgb_tensor,
             "normalized_rgb": self.normalize(rgb_tensor),
             "gt_depth": depth_tensor,
-            "sample_id": sample_id_from_path(rgb_rel_path, idx),
+            "sample_id": sample_id_from_path(rgb_rel, idx),
         }
         inputs["val_mask"] = (
             (inputs["gt_depth"] > self.min_depth_meters)
@@ -194,7 +199,8 @@ class Tester:
 
         self.compute_loss = BerhuLoss()
         self.max_depth_meters = dataset_max_depth(self.settings.data, self.settings.max_depth)
-        self.evaluator = Evaluator(max_depth=self.max_depth_meters)
+        eval_min_depth, eval_max_depth = dataset_depth_range(self.settings.data)
+        self.evaluator = Evaluator(min_depth=eval_min_depth, max_depth=eval_max_depth)
         self.weight = create_weight(self.settings.height, self.settings.width)
 
     def test(self):

@@ -165,7 +165,7 @@ def build_model(args, device):
         prepend_path(model_dir)
         from networks.NewCRFDepth import NewCRFDepth
 
-        max_depth = {"matterport3d": 10.0, "stanford2d3d": 8.0, "holicity": 40.0}.get(dataset, 10.0)
+        max_depth = {"matterport3d": 10.0, "stanford2d3d": 8.0, "holicity": 80.0}.get(dataset, 10.0)
         model = NewCRFDepth(version=args.encoder, inv_depth=False, max_depth=max_depth, pretrained=None)
 
         def forward_fn(equi):

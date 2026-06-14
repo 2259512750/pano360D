@@ -48,7 +48,7 @@ class Holicity(data.Dataset):
 
     def __init__(self, root_dir, list_file, height=512, width=1024, disable_color_augmentation=False,
                  disable_LR_filp_augmentation=False, disable_yaw_rotation_augmentation=False, is_training=False,
-                 min_depth=0.1, max_depth=40.0):
+                 min_depth=0.1, max_depth=80.0):
         self.root_dir = root_dir
         self.rgb_depth_list = read_list(list_file)
         self.w = int(width)

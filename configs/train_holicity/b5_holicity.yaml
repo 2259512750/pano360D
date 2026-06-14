@@ -75,7 +75,7 @@ scheduler:
   min_lr: 1.0e-6
 
 epoch_max: 60
-log_frequency: 1000
+log_frequency: 100
 
 epoch_val: 1
 epoch_save: 5

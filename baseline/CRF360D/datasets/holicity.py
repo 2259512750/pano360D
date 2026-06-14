@@ -61,7 +61,7 @@ class Holicity(data.Dataset):
         repeat=1,
         is_training=False,
         min_depth=0.1,
-        max_depth=40.0,
+        max_depth=80.0,
     ):
         self.root_dir = root_dir
         self.rgb_depth_list = read_list(list_file)

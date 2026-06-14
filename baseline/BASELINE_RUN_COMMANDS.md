@@ -56,7 +56,7 @@ Cost measurement:
 cd "$BASE/BiFuse"
 CUDA_VISIBLE_DEVICES=2 python evaluate.py --dataset matterport3d --data_path "$M3D_ROOT" --list_path "$M3D_EVAL" --checkpoint_dir save --max_depth 10 --align_mode median_scale --save_preds
 CUDA_VISIBLE_DEVICES=2 python evaluate.py --dataset stanford2d3d --data_path "$S2D3D_ROOT" --list_path "$S2D3D_EVAL" --checkpoint_dir save --max_depth 8 --align_mode median_scale --save_preds
-CUDA_VISIBLE_DEVICES=2 python evaluate.py --dataset holicity --data_path "$HOLICITY_ROOT" --list_path "$HOLICITY_EVAL" --checkpoint_dir save --height 512 --width 1024 --max_depth 40 --align_mode median_scale --save_preds
+CUDA_VISIBLE_DEVICES=2 python evaluate.py --dataset holicity --data_path "$HOLICITY_ROOT" --list_path "$HOLICITY_EVAL" --checkpoint_dir save --height 512 --width 1024 --max_depth 80 --align_mode median_scale --save_preds
 ```
 
 ## CRF360D

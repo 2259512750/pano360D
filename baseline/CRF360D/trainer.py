@@ -21,7 +21,7 @@ torch.cuda.manual_seed(100)
 
 import datasets
 from networks.models import *
-from metrics import compute_depth_metrics, build_evaluator_from_config, dataset_depth_range
+from metrics import compute_depth_metrics, build_evaluator_from_config, dataset_valid_depth_range
 from losses import BerhuLoss, Silog_Loss, RMSELog
 
 
@@ -41,7 +41,7 @@ class Trainer:
         cf_train = self.config['train_dataset']
         self.dataset = datasets_dict[cf_train['name']]
         model_args = self.config.get("model", {}).get("args", {})
-        self.min_depth, self.max_depth = dataset_depth_range(
+        self.min_depth, self.max_depth = dataset_valid_depth_range(
             cf_train["name"],
             model_args.get("min_depth", None),
             model_args.get("max_depth", None),

@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 from pano360d_eval import (
     compute_depth_metrics,
     dataset_depth_range,
+    dataset_valid_depth_range,
     default_align_config,
     default_result_dir,
     sample_ids_from_pairs,
@@ -68,7 +69,7 @@ class PanoDepthDataset(data.Dataset):
         self.dataset = dataset
         self.height = int(height)
         self.width = int(width)
-        self.min_depth, self.max_depth = dataset_depth_range(dataset, min_depth, max_depth)
+        self.min_depth, self.max_depth = dataset_valid_depth_range(dataset, min_depth, max_depth)
         self.to_tensor = transforms.ToTensor()
 
     def __len__(self):
@@ -105,7 +106,8 @@ class PanoDepthDataset(data.Dataset):
 
 
 def main(args):
-    min_depth, max_depth = dataset_depth_range(args.dataset, args.min_depth, args.max_depth)
+    eval_min_depth, eval_max_depth = dataset_depth_range(args.dataset)
+    valid_min_depth, valid_max_depth = dataset_valid_depth_range(args.dataset, args.min_depth, args.max_depth)
     median_align, align_mode, fit_min, fit_max = default_align_config(
         args.dataset,
         args.align_mode,
@@ -117,8 +119,8 @@ def main(args):
         args.dataset,
         height=args.height,
         width=args.width,
-        min_depth=args.min_depth,
-        max_depth=max_depth,
+        min_depth=valid_min_depth,
+        max_depth=valid_max_depth,
     )
     loader = DataLoader(dataset, batch_size=args.batch_size, shuffle=False,
                         num_workers=args.num_workers, pin_memory=True, drop_last=False)
@@ -162,8 +164,8 @@ def main(args):
                     mask[i],
                     median_align=median_align,
                     align_mode=align_mode,
-                    min_depth=min_depth,
-                    max_depth=max_depth,
+                    min_depth=eval_min_depth,
+                    max_depth=eval_max_depth,
                     align_fit_min_depth=fit_min,
                     align_fit_max_depth=fit_max,
                 )

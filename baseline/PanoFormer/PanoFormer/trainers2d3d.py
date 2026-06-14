@@ -17,7 +17,7 @@ from tensorboardX import SummaryWriter
 torch.manual_seed(100)
 torch.cuda.manual_seed(100)
 
-from metrics import compute_depth_metrics, Evaluator, dataset_depth_range, default_align_config
+from metrics import compute_depth_metrics, Evaluator, dataset_depth_range, dataset_valid_depth_range, default_align_config
 from losses import BerhuLoss
 import loss_gradient as loss_g
 # from network.Decoder import FCRNDecoder as PanoBiT
@@ -51,11 +51,12 @@ class Trainer:
             "holicity": Holicity,
         }
         dataset = datasets_dict[self.settings.dataset]
-        self.min_depth, self.max_depth = dataset_depth_range(
+        self.min_depth, self.max_depth = dataset_valid_depth_range(
             self.settings.dataset,
             getattr(self.settings, "min_depth", None),
             getattr(self.settings, "max_depth", None),
         )
+        self.eval_min_depth, self.eval_max_depth = dataset_depth_range(self.settings.dataset)
 
         train_dataset = dataset(self.settings.data_path, self.settings.train_list, self.settings.height, self.settings.width, self.settings.disable_color_augmentation, self.settings.disable_LR_filp_augmentation,
                                      self.settings.disable_yaw_rotation_augmentation, is_training=True,
@@ -99,8 +100,8 @@ class Trainer:
         self.evaluator = Evaluator(
             median_align=median_align,
             align_mode=align_mode,
-            min_depth=self.min_depth,
-            max_depth=self.max_depth,
+            min_depth=self.eval_min_depth,
+            max_depth=self.eval_max_depth,
             align_fit_min_depth=fit_min,
             align_fit_max_depth=fit_max,
         )

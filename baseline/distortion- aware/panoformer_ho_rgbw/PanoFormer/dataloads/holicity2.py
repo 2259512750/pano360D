@@ -214,7 +214,7 @@ class Holicity(data.Dataset):
         self.h = height
 
         self.min_depth_meters = 0.1
-        self.max_depth_meters = 40.0#TODO:在这里设置了最大maxdepth,原来是10
+        self.max_depth_meters = 80.0#TODO:在这里设置了最大maxdepth,原来是10
 
         self.color_augmentation = not disable_color_augmentation
         self.LR_filp_augmentation = not disable_LR_filp_augmentation
@@ -322,7 +322,7 @@ class Holicity(data.Dataset):
         inputs["rgb"] = rgb
         inputs["normalized_rgb"] = self.normalize(aug_rgb)
         # inputs["normalized_rgb"] = rgb_np_tensot
-        self.max_depth_meters = 40 #TODO: MAX
+        self.max_depth_meters = 80 #TODO: MAX
         # inputs["gt_depth"] = torch.from_numpy(np.expand_dims(gt_depth, axis=0))
         inputs["gt_depth"] = depth_np_tensot
         inputs["val_mask"] = ((inputs["gt_depth"] > self.min_depth_meters) & (inputs["gt_depth"] <= self.max_depth_meters) & ~torch.isnan(inputs["gt_depth"]))
@@ -335,4 +335,3 @@ class Holicity(data.Dataset):
         """
 
         return inputs
-

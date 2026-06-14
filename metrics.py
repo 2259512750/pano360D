@@ -183,8 +183,16 @@ def compute_depth_metrics(
 
     if mask is None:
         mask = gt > 0
+    else:
+        mask = mask > 0
 
-    valid = mask & torch.isfinite(gt) & torch.isfinite(pred)
+    valid = (
+        mask
+        & torch.isfinite(gt)
+        & torch.isfinite(pred)
+        & (gt >= min_depth)
+        & (gt <= max_depth)
+    )
     gt = gt[valid]
     pred = pred[valid]
 

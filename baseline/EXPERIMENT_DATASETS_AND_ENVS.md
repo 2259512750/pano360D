@@ -12,7 +12,7 @@ This workspace treats `pano360D` as the reference model and uses its split files
 
 These defaults intentionally mirror the server-side `pano360D` configuration. If you run a quick local smoke test on this Mac, override `--data_path`, `--split_path`, `--train_list`, `--val_list`, or the yaml root/list fields at runtime.
 
-For all baselines, the evaluation depth cap is fixed in meters: Matterport3D = `10.0`, Stanford2D3D = `8.0`, Holicity = `40.0`.
+For all baselines, the evaluation depth cap is fixed in meters: Matterport3D = `10.0`, Stanford2D3D = `8.0`, Holicity = `40.0`. Holicity data/model masks keep valid depths up to `80.0` m, while metrics are computed independently on `0.1`-`40.0` m.
 
 For runnable per-model/per-dataset commands, see `BASELINE_RUN_COMMANDS.md`.
 
@@ -30,7 +30,7 @@ For runnable per-model/per-dataset commands, see `BASELINE_RUN_COMMANDS.md`.
 | `BiFuse` | `main.py` now accepts `--dataset`, `--data_path`, and `--list_path`, then reads the RGB paths from pano360D split rows for inference. | `python3 main.py --dataset holicity --data_path /workspace/datasets/holicity --list_path /workspace/ywz/pano360D/datasets/holicity_val.txt --checkpoint_dir /path/to/save --output_dir results/eval_holicity` |
 | `EGformer` | Added `Pano360D_loader`; `evaluate_main.py --eval_data Pano360D` now consumes the same RGB/depth split pairs and unified depth caps. | `python3 evaluate_main.py --method EGformer --eval_data Pano360D --dataset holicity --data_path /workspace/datasets/holicity --list_path /workspace/ywz/pano360D/datasets/holicity_val.txt --max_depth 40 --checkpoint_path /path/to/checkpoint.pth --gpu 0 --rank 0` |
 | `NeWCRFs` | `eval.py --dataset pano360d` now routes to a pano360D split adapter selected by `--pano_dataset`. | `python3 eval.py --dataset pano360d --pano_dataset holicity --data_path_eval /workspace/datasets/holicity --filenames_file_eval /workspace/ywz/pano360D/datasets/holicity_val.txt --checkpoint_path /path/to/checkpoint.pth --input_height 512 --input_width 1024` |
-| `holicity_our_rgbw` | `train.py`/`Tester.py` now accept `--data_path`, `--list_path`, dataset names, and unified depth caps for the three pano360D split datasets. | `python3 train.py --data holicity --data_path /workspace/datasets/holicity --list_path /workspace/ywz/pano360D/datasets/holicity_val.txt --max_depth 40 --evaluate /path/to/checkpoint.pth.tar` |
+| `holicity_our_rgbw` | `train.py`/`Tester.py` now accept `--data_path`, `--list_path`, dataset names, and unified depth caps for the three pano360D split datasets. | `python3 train.py --data holicity --data_path /workspace/datasets/holicity --list_path /workspace/ywz/pano360D/datasets/holicity_val.txt --max_depth 80 --evaluate /path/to/checkpoint.pth.tar` |
 
 ## Environment Dependencies
 

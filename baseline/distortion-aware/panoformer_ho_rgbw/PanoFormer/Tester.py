@@ -43,6 +43,22 @@ def gradient(x):
     return g_x, g_y
 
 
+def patch_legacy_gelu_modules(model):
+    patched = 0
+    for module in model.modules():
+        if isinstance(module, torch.nn.GELU) and not hasattr(module, "approximate"):
+            module.approximate = "none"
+            patched += 1
+    if patched:
+        print("Patched {} legacy GELU modules with approximate='none'.".format(patched))
+
+
+def metric_to_float(value):
+    if torch.is_tensor(value):
+        return float(value.detach().cpu())
+    return float(value)
+
+
 def create_data_loaders(args):
     # Data loading code
     print("=> creating data loaders ...")
@@ -205,16 +221,24 @@ class Tester:
 
     def test(self):
         if self.settings.evaluate:
+            if (self.settings.height, self.settings.width) != (256, 512):
+                raise ValueError(
+                    "distortion-aware checkpoint expects --height 256 --width 512; "
+                    "got {}x{}.".format(self.settings.height, self.settings.width)
+                )
             assert os.path.isfile(self.settings.evaluate), \
                 "=> no best model found at '{}'".format(self.settings.evaluate)
             print("=> loading best model '{}'".format(self.settings.evaluate))
 
-            checkpoint = torch.load(self.settings.evaluate)
+            checkpoint = torch.load(self.settings.evaluate, map_location=self.device)
             args = checkpoint['args']
             args.gpu_devices = [0]
             checkpoint['gpu_devices'] = [0]
             start_epoch = checkpoint['epoch'] + 1
             self.model = checkpoint['model']
+            patch_legacy_gelu_modules(self.model)
+            self.model = self.model.to(self.device)
+            self.model.eval()
 
             # cal_params_flops(self.model, 256)
             # self.model = checkpoint['model'].module
@@ -234,9 +258,7 @@ class Tester:
             #     self.fieldnames = ['mse', 'rmse', 'mre', 'lg10',  'mae', 'delta1', 'delta2', 'delta3', 'gpu_time',
             #                    'data_time']
             # else:
-            self.fieldnames = ['mae', 'mre', 'rmse', 'delta1', 'delta2', 'delta3'
-
-                               ]
+            self.fieldnames = ['abs_', 'abs_rel', 'sq_rel', 'rms', 'log_rms', 'log10', 'a1', 'a2', 'a3']
             self.test_csv = os.path.join(self.output_directory, 'test.csv')
             self.pred_directory = os.path.join(self.output_directory, "preds") if self.settings.save_preds else None
             self.validate()
@@ -287,7 +309,6 @@ class Tester:
         # self.model.eval()
 
         self.evaluator.reset_eval_metrics()
-        average_meter = AverageMeter()
         pbar = tqdm.tqdm(self.val_loader)
         # pbar.set_description("Validating Epoch_{}".format(self.epoch))
         end = time.time()
@@ -313,10 +334,7 @@ class Tester:
                 gpu_time = time.time() - end
                 # print(batch_idx)
                 # print(gpu_time)
-                self.result = Result(max_depth=self.max_depth_meters)
-                self.result.evaluate(pred_depth, gt_depth)
-                average_meter.update(self.result, 1, 0, 256)
-                self.evaluator.compute_eval_metrics(gt_depth, pred_depth)
+                self.evaluator.compute_eval_metrics(gt_depth, pred_depth, inputs["val_mask"])
 
                 # bs, _, h, w = inputs["rgb"].shape
                 # coords = np.stack(np.meshgrid(range(w), range(h)), -1)
@@ -348,7 +366,6 @@ class Tester:
                 elif batch_idx == 8 * skip:
                     filename = self.output_directory + '/comparisons_' + str(batch_idx) + '.png'
                     utils.save_image(img_merge, filename)
-            self.avg = average_meter.average()
         print('平均推理时间:', np.mean(t_all))
         print('平均推理帧率:', 1 / np.mean(t_all))
         # gpu_time = time.time() - end
@@ -364,35 +381,19 @@ class Tester:
 
         write_to_file = True
         if write_to_file:
-            # print(1111111111111111111111111111)
             with open(self.test_csv, 'a') as csvfile:
                 writer = csv.DictWriter(csvfile, fieldnames=self.fieldnames)
-                # writer.writerow({'mae': losses["err/mae"],
-                #                  'mre': losses["err/mre"],
-                #                  'rmse': losses["err/rms"],
-                #                  'delta1': losses["acc/a1"],
-                #                  'delta2': losses["acc/a2"],
-                #                  'delta3': losses["acc/a3"]})
-                # writer.writerow({'mse': self.avg.mse,
-                #                  'rmse': self.avg.rmse,
-                #                  'absrel': self.avg.mre,
-                #                  'lg10': self.avg.lg10,
-                #                  'mae': self.avg.mae,
-                #                  'delta1': self.avg.delta1,
-                #                  'delta2': self.avg.delta2,
-                #                  'delta3': self.avg.delta3,
-                #                  'data_time': self.avg.data_time,
-                #                  'gpu_time': self.avg.gpu_time
-                #                  })
-                writer.writerow({'mae': self.avg.mae,
-                                 'mre': self.avg.mre,
-                                 'rmse': self.avg.rmse,
-                                 'delta1': self.avg.delta1,
-                                 'delta2': self.avg.delta2,
-                                 'delta3': self.avg.delta3
-                                 # 'data_time': self.avg.data_time,
-                                 # 'gpu_time': self.avg.gpu_time
-                                 })
+                writer.writerow({
+                    'abs_': metric_to_float(self.evaluator.metrics["err/abs_"].avg),
+                    'abs_rel': metric_to_float(self.evaluator.metrics["err/abs_rel"].avg),
+                    'sq_rel': metric_to_float(self.evaluator.metrics["err/sq_rel"].avg),
+                    'rms': metric_to_float(self.evaluator.metrics["err/rms"].avg),
+                    'log_rms': metric_to_float(self.evaluator.metrics["err/log_rms"].avg),
+                    'log10': metric_to_float(self.evaluator.metrics["err/log10"].avg),
+                    'a1': metric_to_float(self.evaluator.metrics["acc/a1"].avg),
+                    'a2': metric_to_float(self.evaluator.metrics["acc/a2"].avg),
+                    'a3': metric_to_float(self.evaluator.metrics["acc/a3"].avg),
+                })
 
         del inputs, outputs, losses
 

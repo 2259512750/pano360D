@@ -1,13 +1,21 @@
 from __future__ import absolute_import, division, print_function
 
 import argparse
+import contextlib
 import csv
 import os
 import time
 
 import torch
+import torch.nn as nn
 import yaml
-from torch.cuda.amp import autocast
+
+try:
+    from torch.cuda.amp import autocast
+except ImportError:
+    @contextlib.contextmanager
+    def autocast(enabled=True):
+        yield
 
 import networks  # noqa: F401
 import networks.fixed_panocrf  # noqa: F401
@@ -87,16 +95,81 @@ def measure_latency(model, model_name, equi, cube, warmup, iters, amp=False):
     return latency_ms, fps
 
 
+class ForwardWrapper(nn.Module):
+    def __init__(self, model, model_name):
+        super().__init__()
+        self.model = model
+        self.model_name = model_name
+
+    def forward(self, equi, cube):
+        return forward_once(self.model, self.model_name, equi, cube)
+
+
+def measure_flops(model, model_name, equi, cube):
+    try:
+        from thop import profile
+    except ImportError:
+        return None, None, "thop_not_installed"
+
+    wrapper = ForwardWrapper(model, model_name).eval()
+    try:
+        with torch.no_grad():
+            macs, _ = profile(wrapper, inputs=(equi, cube), verbose=False)
+    except Exception as exc:
+        return None, None, f"failed:{type(exc).__name__}:{exc}"
+
+    macs_g = float(macs) / 1e9
+    flops_g = macs_g * 2.0
+    return macs_g, flops_g, "ok"
+
+
 def write_csv(path, row):
     dirname = os.path.dirname(path)
     if dirname:
         os.makedirs(dirname, exist_ok=True)
-    exists = os.path.isfile(path)
-    with open(path, "a", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=list(row.keys()))
-        if not exists:
+    fieldnames = list(row.keys())
+    rows = []
+    if os.path.isfile(path):
+        with open(path, "r", newline="", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            old_fields = reader.fieldnames or []
+            rows = list(reader)
+        if old_fields != fieldnames:
+            for old_row in rows:
+                for key in fieldnames:
+                    old_row.setdefault(key, "")
+            mode = "w"
+        else:
+            mode = "a"
+    else:
+        mode = "w"
+
+    with open(path, mode, newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
+        if mode == "w":
             writer.writeheader()
+            for old_row in rows:
+                writer.writerow(old_row)
         writer.writerow(row)
+
+
+def resolve_device(name, fallback="cpu"):
+    if name == "cuda" and not torch.cuda.is_available():
+        return torch.device(fallback)
+    return torch.device(name)
+
+
+def move_model(model, device):
+    try:
+        return model.to(device), "ok"
+    except RuntimeError as exc:
+        if device.type == "cuda" and "out of memory" in str(exc).lower():
+            torch.cuda.empty_cache()
+        return model, f"failed:{type(exc).__name__}:{exc}"
+
+
+def build_model_from_config(config):
+    return make(config["model"]).eval()
 
 
 def main():
@@ -108,8 +181,14 @@ def main():
     parser.add_argument("--warmup", type=int, default=30)
     parser.add_argument("--iters", type=int, default=100)
     parser.add_argument("--device", default="cuda")
+    parser.add_argument("--flops_device", default="cuda",
+                        help="Device for THOP MACs/FLOPs profiling. Main pano layers use CUDA-only helpers.")
     parser.add_argument("--amp", action="store_true")
     parser.add_argument("--allow_pretrained_download", action="store_true")
+    parser.add_argument("--skip_flops", action="store_true",
+                        help="Skip THOP MACs/FLOPs profiling and only measure params/latency.")
+    parser.add_argument("--skip_latency", action="store_true",
+                        help="Skip CUDA latency measurement and only report params/FLOPs.")
     parser.add_argument("--output", default=None)
     args = parser.parse_args()
 
@@ -119,15 +198,49 @@ def main():
     with open(args.config, "r", encoding="utf-8") as f:
         config = yaml.load(f, Loader=yaml.FullLoader)
 
-    device = torch.device(args.device if torch.cuda.is_available() or args.device == "cpu" else "cpu")
+    latency_device = resolve_device(args.device)
+    flops_device = resolve_device(args.flops_device)
     height, width = resolve_input_size(config, args.height, args.width)
     model_name = config["model"]["name"]
-    model = make(config["model"]).to(device).eval()
-    total_params, trainable_params = count_params(model)
+    param_model = build_model_from_config(config)
+    total_params, trainable_params = count_params(param_model)
+    del param_model
 
-    equi = torch.randn(args.batch_size, 3, height, width, device=device)
-    cube = torch.randn(args.batch_size, 3, height, width, device=device)
-    latency_ms, fps = measure_latency(model, model_name, equi, cube, args.warmup, args.iters, args.amp)
+    if args.skip_flops:
+        macs_g, flops_g, flops_status = None, None, "skipped"
+    else:
+        flops_model = build_model_from_config(config)
+        flops_model, move_status = move_model(flops_model, flops_device)
+        if move_status != "ok":
+            macs_g, flops_g, flops_status = None, None, move_status
+        else:
+            equi = torch.randn(args.batch_size, 3, height, width, device=flops_device)
+            cube = torch.randn(args.batch_size, 3, height, width, device=flops_device)
+            macs_g, flops_g, flops_status = measure_flops(flops_model, model_name, equi, cube)
+        del flops_model
+        if flops_device.type == "cuda":
+            torch.cuda.empty_cache()
+
+    if args.skip_latency:
+        latency_ms, fps, latency_status = None, None, "skipped"
+    else:
+        latency_model = build_model_from_config(config)
+        latency_model, move_status = move_model(latency_model, latency_device)
+        if move_status != "ok":
+            latency_ms, fps, latency_status = None, None, move_status
+        else:
+            equi = torch.randn(args.batch_size, 3, height, width, device=latency_device)
+            cube = torch.randn(args.batch_size, 3, height, width, device=latency_device)
+            try:
+                latency_ms, fps = measure_latency(latency_model, model_name, equi, cube, args.warmup, args.iters, args.amp)
+                latency_status = "ok"
+            except RuntimeError as exc:
+                if latency_device.type == "cuda" and "out of memory" in str(exc).lower():
+                    torch.cuda.empty_cache()
+                latency_ms, fps, latency_status = None, None, f"failed:{type(exc).__name__}:{exc}"
+        del latency_model
+        if latency_device.type == "cuda":
+            torch.cuda.empty_cache()
 
     dataset_name = config.get("test_dataset", {}).get("name", "unknown")
     row = {
@@ -136,11 +249,16 @@ def main():
         "input_size": f"{height}x{width}",
         "batch_size": args.batch_size,
         "precision": "amp" if args.amp else "fp32",
-        "device": str(device),
+        "latency_device": str(latency_device),
+        "flops_device": str(flops_device),
         "params_m": f"{total_params / 1e6:.4f}",
         "trainable_params_m": f"{trainable_params / 1e6:.4f}",
-        "latency_ms": f"{latency_ms:.4f}",
-        "fps": f"{fps:.4f}",
+        "macs_g": f"{macs_g:.4f}" if macs_g is not None else "nan",
+        "flops_g": f"{flops_g:.4f}" if flops_g is not None else "nan",
+        "flops_status": flops_status,
+        "latency_ms": f"{latency_ms:.4f}" if latency_ms is not None else "nan",
+        "fps": f"{fps:.4f}" if fps is not None else "nan",
+        "latency_status": latency_status,
         "warmup": args.warmup,
         "iters": args.iters,
     }

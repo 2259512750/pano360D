@@ -32,6 +32,20 @@ import torchvision.utils as vutils
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from pano360d_eval import Evaluator, dataset_depth_range, dataset_valid_depth_range, default_align_config
 
+
+def parse_patchsize(value):
+    if isinstance(value, (tuple, list)):
+        values = value
+    else:
+        values = str(value).replace(",", " ").split()
+    if len(values) == 1:
+        size = int(values[0])
+        return (size, size)
+    if len(values) == 2:
+        return (int(values[0]), int(values[1]))
+    raise argparse.ArgumentTypeError("patchsize must be SIZE or HEIGHT,WIDTH")
+
+
 parser = argparse.ArgumentParser(description='360Transformer')
 parser.add_argument('--dataset', default='stanford2d3d', choices=['matterport3d', 'stanford2d3d', 'holicity'],
                     help='dataset format')
@@ -55,7 +69,7 @@ parser.add_argument('--val_interval', type=int, default=1,
                     help='validate every N epochs')
 parser.add_argument('--best_metric', default='err/abs_rel',
                     help='validation metric used to save checkpoint_best.pth')
-parser.add_argument('--patchsize', type=list, default=(128, 128),
+parser.add_argument('--patchsize', type=parse_patchsize, default=(128, 128),
                     help='patch size')
 parser.add_argument('--lr', type=float, default=1e-4,
                     help='initial learning rate')

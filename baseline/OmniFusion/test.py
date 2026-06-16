@@ -23,7 +23,8 @@ import spherical as S360
 from sync_batchnorm import convert_model
 import matplotlib.pyplot as plot
 import scipy.io
-from model.spherical_model_iterative import spherical_fusion
+from model.spherical_model import spherical_fusion as single_spherical_fusion
+from model.spherical_model_iterative import spherical_fusion as iterative_spherical_fusion
 from ply import write_ply
 import csv
 from util import *
@@ -43,6 +44,20 @@ from pano360d_eval import (
     save_prediction_batch,
 )
 
+
+def parse_patchsize(value):
+    if isinstance(value, (tuple, list)):
+        values = value
+    else:
+        values = str(value).replace(",", " ").split()
+    if len(values) == 1:
+        size = int(values[0])
+        return (size, size)
+    if len(values) == 2:
+        return (int(values[0]), int(values[1]))
+    raise argparse.ArgumentTypeError("patchsize must be SIZE or HEIGHT,WIDTH")
+
+
 parser = argparse.ArgumentParser(description='360Transformer')
 parser.add_argument('--dataset', default='stanford2d3d', choices=['matterport3d', 'stanford2d3d', 'holicity'],
                     help='dataset format')
@@ -58,7 +73,7 @@ parser.add_argument('--visualize_interval', type=int, default=20,
                     help='number of batch to train')
 parser.add_argument('--batch_size', type=int, default=48,
                     help='test batch size')
-parser.add_argument('--patchsize', type=list, default=(256, 256),
+parser.add_argument('--patchsize', type=parse_patchsize, default=(256, 256),
                     help='patch size')
 parser.add_argument('--fov', type=float, default=80,
                     help='field of view')
@@ -124,6 +139,26 @@ npatches_dict = {3:10, 4:18, 5:26, 6:46}
 iters = args.iter
 
 
+def _load_checkpoint_state_dict(ckpt_path):
+    ckpt = torch.load(ckpt_path, map_location="cpu")
+    if isinstance(ckpt, dict):
+        ckpt = ckpt.get("model", ckpt.get("state_dict", ckpt))
+    if not isinstance(ckpt, dict):
+        raise TypeError("Checkpoint does not contain a state_dict: {}".format(ckpt_path))
+    if not any(k.startswith("module.") for k in ckpt.keys()):
+        ckpt = {"module." + k: v for k, v in ckpt.items()}
+    return ckpt
+
+
+def _infer_omnifusion_variant(state_dict):
+    keys = set(state_dict.keys())
+    if any(k.startswith("module.mlp_points.") for k in keys) or "module.down.weight" in keys:
+        return "single"
+    if any(k.startswith("module.mlp_points1.") for k in keys) or "module.down1.weight" in keys:
+        return "iterative"
+    raise ValueError("Unable to infer OmniFusion model variant from checkpoint keys.")
+
+
 val_dataloader = torch.utils.data.DataLoader(
 	dataset=Dataset(
 		root_path=input_dir, 
@@ -139,19 +174,17 @@ val_dataloader = torch.utils.data.DataLoader(
 #first network, coarse depth estimation
 # option 1, resnet 360 
 num_gpu = torch.cuda.device_count()
-network = spherical_fusion(nrows=nrows, npatches=npatches_dict[nrows], patch_size=patch_size, fov=fov)
-network = convert_model(network)
-# parallel on multi gpu
-network = nn.DataParallel(network)
 if args.checkpoint is not None:
     ckpt_path = args.checkpoint if os.path.isfile(args.checkpoint) else os.path.join(args.checkpoint, 'checkpoint_best.pth')
 else:
     ckpt_path = args.save_path + '/checkpoints/checkpoint_best.pth'
-ckpt = torch.load(ckpt_path)
-if isinstance(ckpt, dict):
-    ckpt = ckpt.get("model", ckpt.get("state_dict", ckpt))
-if not any(k.startswith("module.") for k in ckpt.keys()):
-    ckpt = {"module." + k: v for k, v in ckpt.items()}
+ckpt = _load_checkpoint_state_dict(ckpt_path)
+model_variant = _infer_omnifusion_variant(ckpt)
+model_cls = single_spherical_fusion if model_variant == "single" else iterative_spherical_fusion
+network = model_cls(nrows=nrows, npatches=npatches_dict[nrows], patch_size=patch_size, fov=fov)
+network = convert_model(network)
+# parallel on multi gpu
+network = nn.DataParallel(network)
 network.load_state_dict(ckpt)
 network.cuda()
 use_amp = bool(args.amp) and args.cuda
@@ -161,6 +194,7 @@ print('## patch size:', patch_size)
 print('## fov:', args.fov)
 print('## batch size:', args.batch_size)
 print('## AMP enabled:', use_amp)
+print('## model variant:', model_variant)
 print('## Number of first model parameters: {}'.format(sum([p.data.nelement() for p in network.parameters() if p.requires_grad is True])))
 #--------------------------------------------------
 
@@ -224,8 +258,11 @@ def main():
         
         with torch.no_grad():
             with autocast(enabled=use_amp):
-                equi_outputs_list = network(rgb, iter=iters)
-            equi_outputs = equi_outputs_list[-1]
+                if model_variant == "iterative":
+                    equi_outputs_list = network(rgb, iter=iters)
+                    equi_outputs = equi_outputs_list[-1]
+                else:
+                    equi_outputs = network(rgb)
             equi_outputs = equi_outputs.float()
             if pred_dir is not None:
                 sample_ids = sample_ids_from_pairs(

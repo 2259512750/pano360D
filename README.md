@@ -59,6 +59,20 @@ The pre-trained models of CRF360D for 2 datasets are available, [Matterport3D](h
 python evaluate.py --config ./configs/test_matterport3d/panocrf_b5.yaml 
 ```
 
+#### Params, FLOPs, and latency
+
+Use a standalone script so latency is not polluted by dataloading, metrics, alignment, TTA, or file saving.
+
+```bash
+CUDA_VISIBLE_DEVICES=2 python measure_model_cost.py \
+  --config configs/test_matterport3d/panocrf_b5.yaml \
+  --height 512 --width 1024 --batch_size 1
+```
+
+The CSV is saved to `tmp/model_cost/` and includes `params_m`, `macs_g`, `flops_g`, `latency_ms`, and `fps`. FLOPs are profiled with `thop`; `macs_g` is the raw THOP MACs count and `flops_g = 2 * macs_g`.
+
+FLOPs and latency are measured with separate model instances to avoid cached sampling grids crossing devices. The current pano layers use CUDA-only helper tensors, so keep the default `--flops_device cuda`; if GPU memory is tight, use `--skip_flops` or `--skip_latency` and measure the remaining item separately.
+
 
 
 ## Citation
@@ -73,4 +87,3 @@ Please cite our paper if you find our work useful in your research.
   year={2024}
 }
 ```
-

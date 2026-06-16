@@ -248,12 +248,6 @@ class ElasticWindowAttention(nn.Module):
         v = v.reshape(b_, n, active_num_heads, head_dim).permute(0, 2, 1, 3)
 
         attn = (q * scale) @ k.transpose(-2, -1)
-        if mask is not None:
-            n_w = mask.shape[0]
-            attn = attn.view(b_ // n_w, n_w, active_num_heads, n, n) + mask.unsqueeze(1).unsqueeze(0)
-            attn = attn.view(-1, active_num_heads, n, n)
-
-        attn = self.softmax(attn)
         if self.spherical_decay:
             if q_coord_windows is None or k_coord_windows is None:
                 raise ValueError("q_coord_windows and k_coord_windows are required when spherical_decay=True.")
@@ -262,10 +256,14 @@ class ElasticWindowAttention(nn.Module):
                 k_coord_windows[:, None, :, :],
             )
             alpha = F.softplus(self.sph_decay_logit[:active_num_heads]).view(1, active_num_heads, 1, 1)
-            decay = torch.exp(-alpha * dist[:, None, :, :]).to(dtype=attn.dtype)
-            attn = attn * decay
-            if self.spherical_decay_renorm:
-                attn = attn / attn.sum(dim=-1, keepdim=True).clamp_min(1e-6)
+            attn = attn - alpha.to(dtype=attn.dtype) * dist[:, None, :, :].to(dtype=attn.dtype)
+
+        if mask is not None:
+            n_w = mask.shape[0]
+            attn = attn.view(b_ // n_w, n_w, active_num_heads, n, n) + mask.unsqueeze(1).unsqueeze(0)
+            attn = attn.view(-1, active_num_heads, n, n)
+
+        attn = self.softmax(attn)
         attn = self.attn_drop(attn)
 
         x = (attn @ v).transpose(1, 2).reshape(b_, n, active_dim)

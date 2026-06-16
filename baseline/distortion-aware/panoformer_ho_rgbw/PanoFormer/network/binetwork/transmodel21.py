@@ -724,11 +724,7 @@ class Panoformer(nn.Module):
 
     def forward(self, x, w):
 
-        p = 2
-        if self.training:
-            p = 2
-        # if self.training:
-        #     p = 4
+        p = x.shape[0]
         rgb = x
         rgbw = torch.cat((rgb, w), 1)
         # rgbw1 = torch.cat((rgb, w1), 1)
@@ -758,16 +754,11 @@ class Panoformer(nn.Module):
 
 
         #操作4 新的融合模块
-        conv4 = conv4.reshape(p, 8, 16, 512)
-        conv4 = np.transpose(conv4.detach().cpu(), (0, 3, 1, 2)).cuda()
-        conv3 = conv3.reshape(p, 16, 32, 256)
-        conv3 = np.transpose(conv3.detach().cpu(), (0, 3, 1, 2)).cuda()
-        conv2 = conv2.reshape(p, 32, 64, 128)
-        conv2 = np.transpose(conv2.detach().cpu(), (0, 3, 1, 2)).cuda()
-        conv1 = conv1.reshape(p, 64, 128, 64)
-        conv1 = np.transpose(conv1.detach().cpu(), (0, 3, 1, 2)).cuda()
-        conv0 = conv0.reshape(p, 128, 256, 32)
-        conv0 = np.transpose(conv0.detach().cpu(), (0, 3, 1, 2)).cuda()
+        conv4 = conv4.reshape(p, 8, 16, 512).permute(0, 3, 1, 2).contiguous()
+        conv3 = conv3.reshape(p, 16, 32, 256).permute(0, 3, 1, 2).contiguous()
+        conv2 = conv2.reshape(p, 32, 64, 128).permute(0, 3, 1, 2).contiguous()
+        conv1 = conv1.reshape(p, 64, 128, 64).permute(0, 3, 1, 2).contiguous()
+        conv0 = conv0.reshape(p, 128, 256, 32).permute(0, 3, 1, 2).contiguous()
 
         fus0 = self.fusion0(fc4, conv4)#1, 512, 8,16
         fus1 = self.fusion1(fc3, conv3)#1, 256, 16,32
@@ -777,31 +768,31 @@ class Panoformer(nn.Module):
 
         #解码
         fus00 = fus0.reshape(p, 512, 128)
-        fus00 = np.transpose(fus00.detach().cpu(), (0,2,1)).cuda()
+        fus00 = fus00.permute(0, 2, 1).contiguous()
 
         d0 = self.upsample_0(fus00)
         d0 = self.decoderlayer_0(d0)
 
         fus11 = fus1.reshape(p, 256, 512)
-        fus11 = np.transpose(fus11.detach().cpu(), (0, 2, 1)).cuda()
+        fus11 = fus11.permute(0, 2, 1).contiguous()
         d1 = torch.cat((d0, fus11), -1)
         d1 = self.upsample_1(d1)
         d1 = self.decoderlayer_1(d1)
 
         fus21 = fus2.reshape(p, 128, 2048)
-        fus21 = np.transpose(fus21.detach().cpu(), (0, 2, 1)).cuda()
+        fus21 = fus21.permute(0, 2, 1).contiguous()
         d2 = torch.cat((d1, fus21), -1)
         d2 = self.upsample_2(d2)
         d2 = self.decoderlayer_2(d2)
 
         fus31 = fus3.reshape(p, 64, 8192)
-        fus31 = np.transpose(fus31.detach().cpu(), (0, 2, 1)).cuda()
+        fus31 = fus31.permute(0, 2, 1).contiguous()
         d3 = torch.cat((d2, fus31), -1)
         d3 = self.upsample_3(d3)
         d3 = self.decoderlayer_3(d3)
 
         fus41 = fus4.reshape(p, 32, 32768)
-        fus41 = np.transpose(fus41.detach().cpu(), (0, 2, 1)).cuda()
+        fus41 = fus41.permute(0, 2, 1).contiguous()
         d4 = torch.cat((d3, fus41), -1)
         d4 = self.upsample_4(d4)
         d4 = self.decoderlayer_4(d4)
@@ -985,4 +976,3 @@ class Panoformer(nn.Module):
         # outputs = {}
         # outputs["pred_depth"] = y
         return y
-

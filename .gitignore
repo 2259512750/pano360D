@@ -51,3 +51,11 @@ baseline/PanoFormer/PanoFormer/tmp_s2d3d/
 *structured3d*
 *Structure3D*
 *Structured3D*
+
+# IDE files
+.idea/
+**/.idea/
+
+# generated experiment results
+baseline/result/
+**/results/

@@ -1,6 +1,7 @@
 from __future__ import absolute_import, division, print_function
 
 import argparse
+import glob
 import os
 
 import numpy as np
@@ -24,9 +25,34 @@ from metrics import (
 )
 
 
+def resolve_model_path(weights_dir):
+    weights_dir = os.path.expanduser(weights_dir)
+    if os.path.isfile(weights_dir):
+        return weights_dir
+
+    candidates = [
+        os.path.join(weights_dir, "model.pth"),
+        os.path.join(weights_dir, "models", "best", "model.pth"),
+    ]
+    candidates.extend(sorted(glob.glob(os.path.join(weights_dir, "models", "weights_*", "model.pth"))))
+    for path in candidates:
+        if os.path.isfile(path):
+            return path
+
+    available = sorted(glob.glob(os.path.join(weights_dir, "**", "model.pth"), recursive=True))
+    message = ["Cannot find checkpoint under: {}".format(weights_dir)]
+    if available:
+        message.append("Available model.pth files:")
+        message.extend("  {}".format(path) for path in available[:20])
+        if len(available) > 20:
+            message.append("  ... {} more".format(len(available) - 20))
+    else:
+        message.append("No model.pth files found under this path.")
+    raise FileNotFoundError("\n".join(message))
+
+
 def load_model(model, weights_dir):
-    model_path = os.path.join(os.path.expanduser(weights_dir), "model.pth")
-    assert os.path.isfile(model_path), "Cannot find checkpoint: {}".format(model_path)
+    model_path = resolve_model_path(weights_dir)
 
     checkpoint = torch.load(model_path, map_location="cpu")
     if isinstance(checkpoint, dict) and "model" in checkpoint and isinstance(checkpoint["model"], dict):

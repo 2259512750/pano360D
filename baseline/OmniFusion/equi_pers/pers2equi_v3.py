@@ -6,12 +6,33 @@ import numpy as np
 import math
 import cv2
 import time
-from os import makedirs
+from os import makedirs, remove
 from os.path import join, exists
 #from equi2pers_v3 import equi2pers
 import time
 def pair(t):
     return t if isinstance(t, tuple) else (t, t)
+
+
+def valid_cached_grid(load_file, n_patch, erp_h, erp_w, height, width):
+    expected = (n_patch, erp_h, erp_w)
+    required = ('x0', 'y0', 'x1', 'y1', 'w_list', 'mask')
+    if not all(key in load_file for key in required):
+        return False
+    x0, y0, x1, y1 = load_file['x0'], load_file['y0'], load_file['x1'], load_file['y1']
+    w_list, mask = load_file['w_list'], load_file['mask']
+    if x0.shape != expected or y0.shape != expected or x1.shape != expected or y1.shape != expected:
+        return False
+    if mask.shape != expected or w_list.shape != (n_patch, erp_h, erp_w, 4):
+        return False
+    if x0.numel() == 0:
+        return False
+    if int(x0.min()) < 0 or int(x1.max()) >= width:
+        return False
+    if int(y0.min()) < 0 or int(y1.max()) >= height:
+        return False
+    return True
+
 
 def pers2equi(pers_img, fov, nrows, patch_size, erp_size, layer_name):
     bs = pers_img.shape[0]
@@ -24,7 +45,14 @@ def pers2equi(pers_img, fov, nrows, patch_size, erp_size, layer_name):
     grid_dir = './grid'
     if not exists(grid_dir):
         makedirs(grid_dir)
-    grid_file = join(grid_dir, layer_name + '.pth')  
+    cache_name = (
+        f"{layer_name}_"
+        f"nrows{nrows}_"
+        f"patch{height}x{width}_"
+        f"erp{erp_h}x{erp_w}_"
+        f"fov{float(fov_h):g}x{float(fov_w):g}.pth"
+    )
+    grid_file = join(grid_dir, cache_name)
     
     if not exists(grid_file):  
         FOV = torch.tensor([fov_w/360.0, fov_h/180.0], dtype=torch.float32)
@@ -157,7 +185,10 @@ def pers2equi(pers_img, fov, nrows, patch_size, erp_size, layer_name):
     else:
         # the online merge really takes time
         # pre-calculate the grid for once and use it during training
-        load_file = torch.load(grid_file)
+        load_file = torch.load(grid_file, map_location='cpu')
+        if not valid_cached_grid(load_file, n_patch, erp_h, erp_w, height, width):
+            remove(grid_file)
+            return pers2equi(pers_img, fov, nrows, patch_size, erp_size, layer_name)
         #print('load_file')
         x0 = load_file['x0']
         y0 = load_file['y0']
@@ -168,7 +199,11 @@ def pers2equi(pers_img, fov, nrows, patch_size, erp_size, layer_name):
 
     w_list = w_list.to(device)
     mask = mask.to(device)
-    z = torch.arange(n_patch)
+    x0 = x0.to(device)
+    y0 = y0.to(device)
+    x1 = x1.to(device)
+    y1 = y1.to(device)
+    z = torch.arange(n_patch, device=device)
     z = z.reshape(n_patch, 1, 1)
     #start = time.time()
     Ia = pers_img[:, :, y0, x0, z]
@@ -216,4 +251,3 @@ if __name__ == "__main__":
     img_erp_int = img_erp_int #* 255
     img_erp_int = img_erp_int.astype(np.uint8)
     cv2.imwrite('interp_erp.png', img_erp_int)
-

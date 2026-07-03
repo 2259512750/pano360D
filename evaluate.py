@@ -1,6 +1,17 @@
 from __future__ import absolute_import, division, print_function
 import os
 import argparse
+
+
+def _preconfigure_cuda_visible_devices():
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument('--gpu', default='3')
+    args, _ = parser.parse_known_args()
+    os.environ['CUDA_VISIBLE_DEVICES'] = args.gpu
+
+
+_preconfigure_cuda_visible_devices()
+
 import tqdm
 import yaml
 import re

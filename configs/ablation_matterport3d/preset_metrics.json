@@ -1,0 +1,260 @@
+{
+  "dataset": "Matterport3D",
+  "metrics": ["abs_rel", "sq_rel", "rmse", "d1", "d2", "d3"],
+  "tables": [
+    {
+      "key": "encoder",
+      "caption": "Ablation study of encoder branches on the Matterport3D dataset.",
+      "label": "tab:ablation_encoder_matterport3d",
+      "rows": [
+        {
+          "key": "encoder_convnext_efficientvit",
+          "method": "ConvNeXt + EfficientViT",
+          "setting": "Comparison",
+          "cnn_branch": "ConvNeXt",
+          "transformer_branch": "EfficientViT",
+          "source": "train",
+          "metrics": {}
+        },
+        {
+          "key": "encoder_convnext_pvt",
+          "method": "ConvNeXt + PVT",
+          "setting": "Comparison",
+          "cnn_branch": "ConvNeXt",
+          "transformer_branch": "PVT",
+          "source": "train",
+          "metrics": {}
+        },
+        {
+          "key": "encoder_resnet_vit",
+          "method": "ResNet + ViT",
+          "setting": "Comparison",
+          "cnn_branch": "ResNet",
+          "transformer_branch": "ViT",
+          "source": "train",
+          "metrics": {}
+        },
+        {
+          "key": "encoder_mobileone_vit",
+          "method": "MobileOne + ViT",
+          "setting": "Comparison",
+          "cnn_branch": "MobileOne",
+          "transformer_branch": "ViT",
+          "source": "train",
+          "metrics": {}
+        },
+        {
+          "key": "encoder_ours",
+          "method": "Ours",
+          "setting": "Ours",
+          "cnn_branch": "ConvNeXt",
+          "transformer_branch": "ViT",
+          "separator_before": true,
+          "source": "/workspace/ywz/pano360D/tmp/eval_matterport3d/result.txt",
+          "metrics": {}
+        }
+      ]
+    },
+    {
+      "key": "branch",
+      "caption": "Ablation study of branch number on the Matterport3D dataset.",
+      "label": "tab:ablation_branch_number_matterport3d",
+      "rows": [
+        {
+          "key": "branch_cnn_only",
+          "method": "Single CNN branch",
+          "setting": "Single CNN branch",
+          "cnn_branch": "ConvNeXt",
+          "transformer_branch": "-",
+          "source": "train",
+          "metrics": {}
+        },
+        {
+          "key": "branch_vit_only",
+          "method": "Single ViT branch",
+          "setting": "Single ViT branch",
+          "cnn_branch": "-",
+          "transformer_branch": "ViT",
+          "source": "train",
+          "metrics": {}
+        },
+        {
+          "key": "branch_ours",
+          "method": "Ours",
+          "setting": "Ours",
+          "cnn_branch": "ConvNeXt",
+          "transformer_branch": "ViT",
+          "separator_before": true,
+          "source": "/workspace/ywz/pano360D/tmp/eval_matterport3d/result.txt",
+          "metrics": {}
+        }
+      ]
+    },
+    {
+      "key": "fusion",
+      "caption": "Comparisons of different feature fusion methods on the Matterport3D dataset.",
+      "label": "tab:ablation_fusion_matterport3d",
+      "rows": [
+        {
+          "key": "fusion_add_conv",
+          "method": "Add + Conv",
+          "source": "train",
+          "metrics": {}
+        },
+        {
+          "key": "fusion_cat_conv",
+          "method": "Concat + Conv",
+          "source": "train",
+          "metrics": {}
+        },
+        {
+          "key": "fusion_bifuse",
+          "method": "BiFuse",
+          "source": "CRF360D Table I, Matterport3D",
+          "metrics": {
+            "abs_rel": 0.2048,
+            "sq_rel": 0.1041,
+            "rmse": 0.6259,
+            "d1": 84.52,
+            "d2": 93.19,
+            "d3": 96.32
+          },
+          "costs": {
+            "params_m": 7.91,
+            "latency_ms": null
+          }
+        },
+        {
+          "key": "fusion_unifuse",
+          "method": "UniFuse",
+          "source": "CRF360D Table I, Matterport3D",
+          "metrics": {
+            "abs_rel": 0.1063,
+            "sq_rel": 0.0521,
+            "rmse": 0.4941,
+            "d1": 88.97,
+            "d2": 96.23,
+            "d3": 98.31
+          },
+          "costs": {
+            "params_m": 0.01,
+            "latency_ms": null
+          }
+        },
+        {
+          "key": "fusion_glpanodepth",
+          "method": "GLPanoDepth",
+          "source": "GLPanoDepth Matterport3D row",
+          "metrics": {
+            "abs_rel": 0.153,
+            "sq_rel": 0.0737,
+            "rmse": 0.5223,
+            "d1": 86.41,
+            "d2": 95.61,
+            "d3": 98.08
+          },
+          "costs": {
+            "params_m": 0.04,
+            "latency_ms": null
+          }
+        },
+        {
+          "key": "fusion_distortion_aware",
+          "method": "Distortion-Aware",
+          "source": "PanoFormer row used as requested",
+          "metrics": {
+            "abs_rel": 0.0904,
+            "sq_rel": 0.0764,
+            "rmse": 0.4470,
+            "d1": 88.16,
+            "d2": 96.61,
+            "d3": 98.78
+          },
+          "costs": {
+            "params_m": 0.02,
+            "latency_ms": null
+          }
+        },
+        {
+          "key": "fusion_ours",
+          "method": "Ours",
+          "separator_before": true,
+          "source": "/workspace/ywz/pano360D/tmp/eval_matterport3d/result.txt",
+          "metrics": {}
+        }
+      ]
+    },
+    {
+      "key": "decoder",
+      "caption": "Comparisons of different decoder modules on the Matterport3D dataset.",
+      "label": "tab:ablation_decoder_matterport3d",
+      "rows": [
+        {
+          "key": "decoder_regular_mhsa",
+          "method": "Regular MHSA",
+          "source": "train",
+          "metrics": {}
+        },
+        {
+          "key": "decoder_newcrfs",
+          "method": "NeWCRFs",
+          "source": "CRF360D Table I, Matterport3D",
+          "metrics": {
+            "abs_rel": 0.0906,
+            "sq_rel": null,
+            "rmse": 0.4778,
+            "d1": 91.97,
+            "d2": 97.61,
+            "d3": 99.09
+          }
+        },
+        {
+          "key": "decoder_panoformer",
+          "method": "PanoFormer",
+          "source": "CRF360D Table I, Matterport3D",
+          "metrics": {
+            "abs_rel": 0.0904,
+            "sq_rel": 0.0764,
+            "rmse": 0.4470,
+            "d1": 88.16,
+            "d2": 96.61,
+            "d3": 98.78
+          }
+        },
+        {
+          "key": "decoder_elite360d",
+          "method": "Elite360D",
+          "source": "Elite360D Table I, ResNet-34 Matterport3D",
+          "metrics": {
+            "abs_rel": 0.1115,
+            "sq_rel": 0.0914,
+            "rmse": 0.4875,
+            "d1": 88.15,
+            "d2": 96.46,
+            "d3": 98.74
+          }
+        },
+        {
+          "key": "decoder_360crf",
+          "method": "360CRF",
+          "source": "CRF360D Table I, Matterport3D",
+          "metrics": {
+            "abs_rel": 0.0891,
+            "sq_rel": 0.0677,
+            "rmse": 0.4241,
+            "d1": 92.16,
+            "d2": 97.47,
+            "d3": 99.17
+          }
+        },
+        {
+          "key": "decoder_ours",
+          "method": "Ours",
+          "separator_before": true,
+          "source": "/workspace/ywz/pano360D/tmp/eval_matterport3d/result.txt",
+          "metrics": {}
+        }
+      ]
+    }
+  ]
+}

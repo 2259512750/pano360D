@@ -1,0 +1,10 @@
+key,params_m,latency_ms,abs_rel,sq_rel,rmse,d1,d2,d3
+encoder_convnext_efficientvit,,,,,,,,
+encoder_convnext_pvt,,,,,,,,
+encoder_resnet_vit,,,,,,,,
+encoder_mobileone_vit,,,,,,,,
+branch_cnn_only,,,,,,,,
+branch_vit_only,,,,,,,,
+fusion_add_conv,,,,,,,,
+fusion_cat_conv,,,,,,,,
+decoder_regular_mhsa,,,,,,,,

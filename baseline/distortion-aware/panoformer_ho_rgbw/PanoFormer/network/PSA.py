@@ -249,6 +249,7 @@ class PanoSelfAttention(nn.Module):
                 vgrid_x = 2.0 * points[:, :, :, 1] / max(w - 1, 1) - 1.0
                 vgrid_y = 2.0 * points[:, :, :, 0] / max(h - 1, 1) - 1.0
                 vgrid_scaled = torch.stack((vgrid_x, vgrid_y), dim=3)
+                vgrid_scaled = vgrid_scaled.to(dtype=scale_feature.dtype)
                 #print(points)
 
                 # B*M, C_v, H, W

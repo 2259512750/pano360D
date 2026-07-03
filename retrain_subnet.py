@@ -48,7 +48,7 @@ def main():
     parser.add_argument("--gpu", default="2,3")
     parser.add_argument(
         "--resume",
-        default="/workspace/ywz/pano360D/tmp/retrain_small_stanford2d3d/weights_4",
+        default=None,
         type=str,
         help="Resume a retraining run from a saved weights folder.",
     )

@@ -31,6 +31,43 @@ Evaluation outputs:
 - `--save_preds` writes raw floating-point depth predictions in meters to `baseline/result/<model>-<dataset>/preds/*.npy`.
 - The saved `.npy` files are not colorized. Keep colorization for the later visualization script so all models share the same `vmin/vmax` and colormap.
 
+Qualitative visualization:
+
+- Use `scripts/rank_qualitative_samples.py` from the project root to rank samples where Ours has the clearest local-region advantage over baseline predictions.
+- The ranker now writes `patch_boxes` into the candidates CSV. These boxes are selected by sliding-window local improvement, so they are much better for qualitative figures than whole-image average ranking.
+- Use `scripts/make_qualitative_figure.py --layout paper` from the project root to render paper-style RGB / prediction / GT columns with red/yellow zoomed patches.
+
+```bash
+cd "$ROOT"
+
+python3 scripts/rank_qualitative_samples.py \
+  --dataset matterport3d \
+  --data-root "$M3D_ROOT" \
+  --list "$M3D_EVAL" \
+  --output-dir tmp/qualitative/matterport3d \
+  --top-k 50 \
+  --rank-by patch \
+  --num-patches 2 \
+  --patch-width 180 \
+  --patch-height 120 \
+  --patch-stride 8
+
+python3 scripts/make_qualitative_figure.py \
+  --dataset matterport3d \
+  --data-root "$M3D_ROOT" \
+  --samples tmp/qualitative/matterport3d/matterport3d_candidates.csv \
+  --output-dir tmp/qualitative/matterport3d/figures \
+  --max-samples 8 \
+  --layout paper \
+  --paper-preset compact \
+  --gt-position after-ours \
+  --zoom-resample bilinear \
+  --invalid-fill nearest \
+  --smooth-depth-sigma 0.8 \
+  --methods "BiFuse,OmniFusion,PanoFormer,CRF360D,Ours" \
+  --num-crops 2
+```
+
 Checkpoint convention:
 
 - Commands labelled `Train` are followed by the matching `Test after training` command.
@@ -55,7 +92,7 @@ Cost measurement:
 | OmniFusion | Stanford2D3D | test Stanford2D3D; train Matterport3D/Holicity |
 | PanoFormer | Stanford2D3D | test Stanford2D3D; train Matterport3D/Holicity |
 | NeWCRFs | none | train all three, pano360D loader support added |
-| distortion-aware RGBW | Holicity | test Holicity; Matterport3D/Stanford2D3D training is not generalized in this checkout |
+| distortion-aware RGBW | Holicity | test Holicity; train Matterport3D/Stanford2D3D/Holicity |
 
 ## BiFuse
 
@@ -166,11 +203,24 @@ CUDA_VISIBLE_DEVICES=2 python newcrfs/eval.py --dataset pano360d --pano_dataset 
 
 ## Distortion-Aware RGBW
 
-Only a Holicity checkpoint is present. Use this section as a standalone test command rather than a training command.
+Only a Holicity checkpoint is downloaded by default. Matterport3D and Stanford2D3D training now use pano360D split files. The new training setting uses `height=512,width=1024`, AMP, effective batch size `16`, micro-batch size `2`, 60 epochs, and physical GPUs 2/3 via `CUDA_VISIBLE_DEVICES=2,3`.
 
 ```bash
 cd "$BASE/distortion-aware/panoformer_ho_rgbw/PanoFormer"
 
+# Train Matterport3D.
+CUDA_VISIBLE_DEVICES=2,3 python train.py --data matterport3d --data_path "$M3D_ROOT" --train_list "$M3D_TRAIN" --val_list "$M3D_EVAL" --height 512 --width 1024 --batch_size 16 --micro_batch_size 2 --num_workers 8 --epochs 60 --gpu_devices 0 1 --amp --model_name matterport3d_train
+
+# Test after Matterport3D training. Adjust checkpoint index if epochs/save_frequency changed.
+CUDA_VISIBLE_DEVICES=2 python train.py --data matterport3d --data_path "$M3D_ROOT" --list_path "$M3D_EVAL" --height 512 --width 1024 --batch_size 1 --num_workers 4 --gpu_devices 0 --amp --evaluate results/matterport3d.arch=transmodel2.epoch=60.bs=16.input=rgbw/checkpoint-59.pth.tar --save_preds
+
+# Train Stanford2D3D.
+CUDA_VISIBLE_DEVICES=2,3 python train.py --data stanford2d3d --data_path "$S2D3D_ROOT" --train_list "$S2D3D_TRAIN" --val_list "$S2D3D_EVAL" --height 512 --width 1024 --batch_size 16 --micro_batch_size 2 --num_workers 8 --epochs 60 --gpu_devices 0 1 --amp --model_name stanford2d3d_train
+
+# Test after Stanford2D3D training. Adjust checkpoint index if epochs/save_frequency changed.
+CUDA_VISIBLE_DEVICES=2 python train.py --data stanford2d3d --data_path "$S2D3D_ROOT" --list_path "$S2D3D_EVAL" --height 512 --width 1024 --batch_size 1 --num_workers 4 --gpu_devices 0 --amp --evaluate results/stanford2d3d.arch=transmodel2.epoch=60.bs=16.input=rgbw/checkpoint-59.pth.tar --save_preds
+
+# Test downloaded Holicity weights.
 CUDA_VISIBLE_DEVICES=2 python train.py --data holicity --data_path "$HOLICITY_ROOT" --list_path "$HOLICITY_EVAL" --height 256 --width 512 --batch_size 1 --num_workers 4 --evaluate network/binetwork/results/holi_bi_rgbw_cheak16/checkpoint-22.pth.tar --save_preds
 ```
 
@@ -184,7 +234,13 @@ cd "$BASE"
 CUDA_VISIBLE_DEVICES=2 python measure_model_cost.py --model bifuse --dataset matterport3d --height 512 --width 1024
 CUDA_VISIBLE_DEVICES=2 python measure_model_cost.py --model crf360d --dataset matterport3d --config CRF360D/configs/test_matterport3d/panocrf_b5.yaml --height 512 --width 1024
 CUDA_VISIBLE_DEVICES=2 python measure_model_cost.py --model panoformer --dataset stanford2d3d --height 512 --width 1024
-CUDA_VISIBLE_DEVICES=2 python measure_model_cost.py --model omnifusion --dataset stanford2d3d --height 512 --width 1024 --iter 2
+CUDA_VISIBLE_DEVICES=2 python measure_model_cost.py --model omnifusion --dataset stanford2d3d --height 512 --width 1024 --iter 2 --patchsize 128,128 --nrows 4 --fov 80,80
 CUDA_VISIBLE_DEVICES=2 python measure_model_cost.py --model newcrfs --dataset holicity --height 512 --width 1024 --encoder large07
-CUDA_VISIBLE_DEVICES=2 python measure_model_cost.py --model distortion-aware --dataset holicity --height 256 --width 512 --checkpoint "distortion-aware/panoformer_ho_rgbw/PanoFormer/network/binetwork/results/holi_bi_rgbw_cheak16/checkpoint-22.pth.tar"
+
+# Distortion-Aware restores the serialized model from the Matterport3D checkpoint.
+CUDA_VISIBLE_DEVICES=2 python measure_model_cost.py --model distortion-aware --dataset matterport3d --height 512 --width 1024 --checkpoint "distortion-aware/panoformer_ho_rgbw/PanoFormer/results/matterport3d.arch=transmodel2.epoch=60.bs=16.input=rgbw/checkpoint-59.pth.tar"
+
+# Rebuild the merged cost table after running the commands above.
+python ../scripts/summarize_model_cost.py --root .. --output ../tmp/model_cost/model_cost_summary.md
+python ../scripts/summarize_model_cost.py --root .. --format csv --output ../tmp/model_cost/model_cost_summary.csv
 ```

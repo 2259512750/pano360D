@@ -9,6 +9,7 @@ import time
 import tqdm
 
 import torch
+from torch.cuda.amp import autocast
 
 from PanoFormer import utils
 from utils import *
@@ -88,26 +89,10 @@ def create_data_loaders(args):
     return train_dataset, val_dataset
 
 
-def create_weight(height=256, width=512):
-    h, w = int(height), int(width)
-    late = np.pi / 2
-    tensor = torch.zeros(h, w)
-    tensor = tensor.cuda()
-    tensor1 = torch.zeros(h, w)
-    tensor1 = tensor1.cuda()
-    for row in range(h):
-        for j in range(w):
-            per = np.pi / h
-            lat = late - (np.pi / h) * row
-            weight = np.cos(lat)
-            tensor[row, j] = weight
-            tensor1[row, j] = 1 - weight
-    tensor = tensor.cuda()
-    tensor1 = tensor1.cuda()
-    tensor = torch.unsqueeze(tensor, 0)
-    tensor = torch.unsqueeze(tensor, 0)
-
-    return tensor
+def create_weight(height=256, width=512, device=None):
+    rows = torch.arange(int(height), dtype=torch.float32, device=device)
+    lat = np.pi / 2 - (np.pi / int(height)) * rows
+    return torch.cos(lat).view(1, 1, int(height), 1).repeat(1, 1, 1, int(width))
 
 
 def dataset_max_depth(dataset, override=None):
@@ -207,7 +192,11 @@ class Tester:
     def __init__(self, settings):
 
         self.settings = settings
-        self.device = torch.device("cuda" if len(self.settings.gpu_devices) else "cpu")
+        self.device = torch.device(
+            "cuda:{}".format(self.settings.gpu_devices[0])
+            if torch.cuda.is_available() and len(self.settings.gpu_devices)
+            else "cpu"
+        )
         self.gpu_devices = ','.join([str(id) for id in settings.gpu_devices])
         os.environ["CUDA_VISIBLE_DEVICES"] = self.gpu_devices
 
@@ -217,13 +206,14 @@ class Tester:
         self.max_depth_meters = dataset_max_depth(self.settings.data, self.settings.max_depth)
         eval_min_depth, eval_max_depth = dataset_depth_range(self.settings.data)
         self.evaluator = Evaluator(min_depth=eval_min_depth, max_depth=eval_max_depth)
-        self.weight = create_weight(self.settings.height, self.settings.width)
+        self.use_amp = bool(getattr(self.settings, "amp", True)) and self.device.type == "cuda"
+        self.weight = create_weight(self.settings.height, self.settings.width, self.device)
 
     def test(self):
         if self.settings.evaluate:
-            if (self.settings.height, self.settings.width) != (256, 512):
+            if self.settings.width != self.settings.height * 2 or self.settings.height % 32 != 0:
                 raise ValueError(
-                    "distortion-aware checkpoint expects --height 256 --width 512; "
+                    "distortion-aware expects width = 2 * height and height divisible by 32; "
                     "got {}x{}.".format(self.settings.height, self.settings.width)
                 )
             assert os.path.isfile(self.settings.evaluate), \
@@ -236,6 +226,8 @@ class Tester:
             checkpoint['gpu_devices'] = [0]
             start_epoch = checkpoint['epoch'] + 1
             self.model = checkpoint['model']
+            if isinstance(self.model, torch.nn.DataParallel):
+                self.model = self.model.module
             patch_legacy_gelu_modules(self.model)
             self.model = self.model.to(self.device)
             self.model.eval()
@@ -275,12 +267,16 @@ class Tester:
         losses = {}
         equi_inputs = inputs["normalized_rgb"]  # * inputs["val_mask"]
 
+        if self.weight.shape[-2:] != equi_inputs.shape[-2:] or self.weight.device != equi_inputs.device:
+            self.weight = create_weight(equi_inputs.shape[-2], equi_inputs.shape[-1], equi_inputs.device)
         tensor = self.weight.repeat(equi_inputs.shape[0], 1, 1, 1)
 
-        if self.settings.input == 'rgb':
-            outputs = self.model(equi_inputs)
-        else:
-            outputs = self.model(equi_inputs, tensor)
+        with autocast(enabled=self.use_amp):
+            if self.settings.input == 'rgb':
+                outputs = self.model(equi_inputs)
+            else:
+                outputs = self.model(equi_inputs, tensor)
+        outputs = outputs.float()
 
         gt = inputs["gt_depth"] * inputs["val_mask"]
         pred = outputs * inputs["val_mask"]

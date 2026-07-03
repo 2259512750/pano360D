@@ -21,7 +21,7 @@ model:
     rotation: True
     localconv: True
     interact: True
-    spherical_decay: True
+    spherical_decay: true
     spherical_decay_layers: [layer3, layer2, layer1, layer0]
     spherical_decay_renorm: False
 
@@ -34,14 +34,14 @@ eval_output:
   enabled: true
   save_dir: ./tmp/eval_stanford2d3d
   save_result: true
-  save_preds: false
-  save_depth_png: false
+  save_preds: true
+  save_depth_png: true
   depth_png_min: 0.1
   depth_png_max: 8.0
   depth_png_cmap: turbo
 postprocess:
   guided_upsample:
-    enabled: false
+    enabled: true
     radius: 2
     sigma_spatial: 1.5
     sigma_color: 0.08

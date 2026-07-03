@@ -15,7 +15,7 @@ test_dataset:
 model:
   name: fixed_panocrf
   args:
-    arch_path: ./tmp/search_matterport3d/arch_small.yaml
+    arch_path: ./tmp/search_matterport3d/arch_base.yaml
     min_depth: 0.1
     max_depth: 10.0
     rotation: True
@@ -41,7 +41,7 @@ eval_output:
   depth_png_cmap: turbo
 postprocess:
   guided_upsample:
-    enabled: false
+    enabled: true
     radius: 2
     sigma_spatial: 1.5
     sigma_color: 0.08
@@ -52,4 +52,4 @@ postprocess:
 
 amp: True
 
-load_weights_dir: /workspace/ywz/pano360D/tmp/retrain_large_matterport3d/best
+load_weights_dir: /workspace/ywz/pano360D/tmp/retrain_base_matterport3d/best

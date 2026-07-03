@@ -4,14 +4,25 @@ import argparse
 from pathlib import Path
 
 
-def _depth_path_for_rgb(root: Path, rgb_rel: Path) -> Path:
+def _depth_candidates_for_rgb(root: Path, rgb_rel: Path):
     parts = list(rgb_rel.parts)
     if not parts or parts[0] != "pan512":
         raise ValueError(f"Unexpected Holicity RGB path: {rgb_rel}")
     parts[0] = "panorama-depth"
     stem = Path(parts[-1]).stem
-    parts[-1] = f"{stem}_LD_dpth.npz"
-    return root / Path(*parts)
+    candidates = []
+    for quality in ("LD", "HD"):
+        candidate_parts = list(parts)
+        candidate_parts[-1] = f"{stem}_{quality}_dpth.npz"
+        candidates.append(root / Path(*candidate_parts))
+    return candidates
+
+
+def _depth_path_for_rgb(root: Path, rgb_rel: Path) -> Path | None:
+    for depth_path in _depth_candidates_for_rgb(root, rgb_rel):
+        if depth_path.is_file():
+            return depth_path
+    return None
 
 
 def collect_pairs(root: Path, source_splits):
@@ -24,10 +35,11 @@ def collect_pairs(root: Path, source_splits):
         for rgb_path in sorted(rgb_root.rglob("*.jpg")):
             rgb_rel = rgb_path.relative_to(root)
             depth_path = _depth_path_for_rgb(root, rgb_rel)
-            if depth_path.is_file():
+            if depth_path is not None:
                 pairs.append((rgb_rel.as_posix(), depth_path.relative_to(root).as_posix()))
             else:
-                print(f"[Warn] Missing depth for {rgb_rel}: {depth_path}")
+                candidates = ", ".join(path.as_posix() for path in _depth_candidates_for_rgb(root, rgb_rel))
+                print(f"[Warn] Missing depth for {rgb_rel}. Tried: {candidates}")
     return pairs
 
 

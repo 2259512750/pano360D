@@ -23,9 +23,9 @@ model:
     localconv: True
     interact: False
 
-median_align: False
+median_align: True
 eval_align:
   enabled: true
   mode: median_scale
 
-load_weights_dir: ./tmp/holicity/
+load_weights_dir: /workspace/ywz/pano360D/baseline/CRF360D/tmp/b5_holicity/best

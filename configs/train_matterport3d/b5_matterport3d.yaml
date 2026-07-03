@@ -51,7 +51,7 @@ eval_tta:
   enabled: false
 postprocess:
   guided_upsample:
-    enabled: false
+    enabled: true
     radius: 2
     sigma_spatial: 1.5
     sigma_color: 0.08

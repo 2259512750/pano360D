@@ -4,6 +4,7 @@ ERP_ONLY_MODEL_NAMES = {
     "fixed_panocrf",
     "searched_panocrf",
     "hybrid_panocrf",
+    "ablation_hybrid_panocrf",
     "supernet_panocrf",
     "supernet_hybrid_panocrf",
 }

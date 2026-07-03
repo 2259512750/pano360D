@@ -18,6 +18,7 @@ MODEL_ORDER = {
     "crf360d": 1,
     "panoformer": 2,
     "bifuse": 3,
+    "unifuse": 4,
     "newcrfs": 4,
     "omnifusion": 5,
     "distortion-aware": 6,
@@ -32,6 +33,7 @@ DISPLAY_NAMES = {
     "crf360d": "CRF360D",
     "panoformer": "PanoFormer",
     "bifuse": "BiFuse",
+    "unifuse": "UniFuse",
     "newcrfs": "NeWCRFs",
     "omnifusion": "OmniFusion",
     "distortion-aware": "Distortion-Aware",
@@ -63,6 +65,8 @@ def collect_paths(root: Path, patterns: list[str]) -> list[Path]:
     unique_paths = []
     for path in paths:
         resolved = path.resolve()
+        if path.stem == "model_cost_summary":
+            continue
         if resolved not in seen and path.is_file():
             seen.add(resolved)
             unique_paths.append(path)

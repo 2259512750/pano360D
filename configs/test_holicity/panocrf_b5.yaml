@@ -17,7 +17,7 @@ model:
   args:
     arch_path: ./tmp/search_holicity/arch_base.yaml
     min_depth: 0.1
-    max_depth: 40.0
+    max_depth: 80.0
     rotation: True
     localconv: True
     interact: True
@@ -38,13 +38,13 @@ eval_output:
   save_dir: ./tmp/eval_holicity
   save_result: true
   save_preds: true
-  save_depth_png: false
+  save_depth_png: true
   depth_png_min: 0.1
-  depth_png_max: 40.0
+  depth_png_max: 80.0
   depth_png_cmap: turbo
 postprocess:
   guided_upsample:
-    enabled: false
+    enabled: true
     radius: 2
     sigma_spatial: 1.5
     sigma_color: 0.08

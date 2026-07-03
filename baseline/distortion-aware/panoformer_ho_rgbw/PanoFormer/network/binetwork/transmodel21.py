@@ -268,7 +268,10 @@ class PanoformerBlock(nn.Module):
         self.win_size = win_size
         self.shift_size = shift_size
         self.mlp_ratio = mlp_ratio
-        self.ref_point = ref_point  # generate_ref_points(self.input_resolution[1], self.input_resolution[0])
+        if ref_point is not None:
+            self.register_buffer("ref_point", ref_point, persistent=False)
+        else:
+            self.ref_point = None  # generate_ref_points(self.input_resolution[1], self.input_resolution[0])
         if min(self.input_resolution) <= self.win_size:
             self.shift_size = 0
             self.win_size = min(self.input_resolution)
@@ -470,11 +473,11 @@ class Panoformer(nn.Module):
 
 
         #注意力机制和融合模块。
-        self.fusion0 = BiFusion_block(ch_1=2048, ch_2=512, r_2=4, ch_int=512, ch_out=512, drop_rate=0.).cuda()
-        self.fusion1 = BiFusion_block(ch_1=1024, ch_2=256, r_2=2, ch_int=256, ch_out=256, drop_rate=0.).cuda()
-        self.fusion2 = BiFusion_block(ch_1=512, ch_2=128, r_2=2, ch_int=128, ch_out=128, drop_rate=0.).cuda()
-        self.fusion3 = BiFusion_block(ch_1=256, ch_2=64, r_2=2, ch_int=64, ch_out=64, drop_rate=0.).cuda()
-        self.fusion4 = BiFusion_block(ch_1=64, ch_2=32, r_2=2, ch_int=32, ch_out=32, drop_rate=0.).cuda()
+        self.fusion0 = BiFusion_block(ch_1=2048, ch_2=512, r_2=4, ch_int=512, ch_out=512, drop_rate=0.)
+        self.fusion1 = BiFusion_block(ch_1=1024, ch_2=256, r_2=2, ch_int=256, ch_out=256, drop_rate=0.)
+        self.fusion2 = BiFusion_block(ch_1=512, ch_2=128, r_2=2, ch_int=128, ch_out=128, drop_rate=0.)
+        self.fusion3 = BiFusion_block(ch_1=256, ch_2=64, r_2=2, ch_int=64, ch_out=64, drop_rate=0.)
+        self.fusion4 = BiFusion_block(ch_1=64, ch_2=32, r_2=2, ch_int=32, ch_out=32, drop_rate=0.)
         num_layer = 50
         pretrained = False
         self.maxdepth = 80
@@ -485,7 +488,7 @@ class Panoformer(nn.Module):
                    101: resnet101,
                    152: resnet152}
 
-        self.encoder = encoder[num_layer](pretrained).cuda()
+        self.encoder = encoder[num_layer](pretrained)
 
         self.num_ch_enc = np.array([64, 64, 128, 256, 512])
 
@@ -514,14 +517,19 @@ class Panoformer(nn.Module):
         self.token_projection = token_projection
         self.mlp = token_mlp
         self.win_size = win_size
-        self.ref_point256x512 = genSamplingPattern(256, 512, 3,
-                                                   3).cuda()  # torch.load("network6/Equioffset256x512.pth")
-        self.ref_point128x256 = genSamplingPattern(128, 256, 3,
-                                                   3).cuda()  # torch.load("network6/Equioffset128x256.pth")
-        self.ref_point64x128 = genSamplingPattern(64, 128, 3, 3).cuda()  # torch.load("network6/Equioffset64x128.pth")
-        self.ref_point32x64 = genSamplingPattern(32, 64, 3, 3).cuda()  ##torch.load("network6/Equioffset32x64.pth")
-        self.ref_point16x32 = genSamplingPattern(16, 32, 3, 3).cuda()  # torch.load("network6/Equioffset16x32.pth")
-        self.ref_point8x16 = genSamplingPattern(8, 16, 3, 3).cuda()  # torch.load("network6/Equioffset16x32.pth")
+        self.res0 = (img_size, img_size * 2)
+        self.res1 = (img_size // 2, img_size)
+        self.res2 = (img_size // 4, img_size // 2)
+        self.res3 = (img_size // 8, img_size // 4)
+        self.res4 = (img_size // 16, img_size // 8)
+        self.out_res = (img_size * 2, img_size * 4)
+
+        self.ref_point_out = genSamplingPattern(*self.out_res, 3, 3)
+        self.ref_point0 = genSamplingPattern(*self.res0, 3, 3)
+        self.ref_point1 = genSamplingPattern(*self.res1, 3, 3)
+        self.ref_point2 = genSamplingPattern(*self.res2, 3, 3)
+        self.ref_point3 = genSamplingPattern(*self.res3, 3, 3)
+        self.ref_point4 = genSamplingPattern(*self.res4, 3, 3)
 
         self.pos_drop = nn.Dropout(p=drop_rate)
 
@@ -538,7 +546,7 @@ class Panoformer(nn.Module):
         self.input_proj = InputProj(in_channel=4, out_channel=embed_dim, kernel_size=3, stride=2,
                                     act_layer=nn.GELU)  # stride = 2 for 1024*512
         self.output_proj = OutputProj(in_channel=32, out_channel=1, kernel_size=3, stride=1,
-                                      input_resolution=(256, 512))
+                                      input_resolution=self.out_res)
 
         # Encoder
         self.encoderlayer_0 = BasicPanoformerLayer(dim=embed_dim,
@@ -554,7 +562,7 @@ class Panoformer(nn.Module):
                                                    norm_layer=norm_layer,
                                                    use_checkpoint=use_checkpoint,
                                                    token_projection=token_projection, token_mlp=token_mlp,
-                                                   se_layer=se_layer, ref_point=self.ref_point128x256, flag=0)
+                                                   se_layer=se_layer, ref_point=self.ref_point0, flag=0)
         self.dowsample_0 = dowsample(embed_dim, embed_dim * 2, input_resolution=(img_size, img_size * 2))
         self.encoderlayer_1 = BasicPanoformerLayer(dim=embed_dim * 2,
                                                    output_dim=embed_dim * 2,
@@ -569,7 +577,7 @@ class Panoformer(nn.Module):
                                                    norm_layer=norm_layer,
                                                    use_checkpoint=use_checkpoint,
                                                    token_projection=token_projection, token_mlp=token_mlp,
-                                                   se_layer=se_layer, ref_point=self.ref_point64x128, flag=0)
+                                                   se_layer=se_layer, ref_point=self.ref_point1, flag=0)
         self.dowsample_1 = dowsample(embed_dim * 2, embed_dim * 4, input_resolution=(img_size // 2, img_size * 2 // 2))
         self.encoderlayer_2 = BasicPanoformerLayer(dim=embed_dim * 4,
                                                    output_dim=embed_dim * 4,
@@ -584,7 +592,7 @@ class Panoformer(nn.Module):
                                                    norm_layer=norm_layer,
                                                    use_checkpoint=use_checkpoint,
                                                    token_projection=token_projection, token_mlp=token_mlp,
-                                                   se_layer=se_layer, ref_point=self.ref_point32x64, flag=0)
+                                                   se_layer=se_layer, ref_point=self.ref_point2, flag=0)
         self.dowsample_2 = dowsample(embed_dim * 4, embed_dim * 8,
                                      input_resolution=(img_size // (2 ** 2), img_size * 2 // (2 ** 2)))
         self.encoderlayer_3 = BasicPanoformerLayer(dim=embed_dim * 8,
@@ -600,7 +608,7 @@ class Panoformer(nn.Module):
                                                    norm_layer=norm_layer,
                                                    use_checkpoint=use_checkpoint,
                                                    token_projection=token_projection, token_mlp=token_mlp,
-                                                   se_layer=se_layer, ref_point=self.ref_point16x32, flag=0)
+                                                   se_layer=se_layer, ref_point=self.ref_point3, flag=0)
         self.dowsample_3 = dowsample(embed_dim * 8, embed_dim * 16,
                                      input_resolution=(img_size // (2 ** 3), img_size * 2 // (2 ** 3)))
 
@@ -618,14 +626,14 @@ class Panoformer(nn.Module):
                                          norm_layer=norm_layer,
                                          use_checkpoint=use_checkpoint,
                                          token_projection=token_projection, token_mlp=token_mlp, se_layer=se_layer,
-                                         ref_point=self.ref_point8x16, flag=0)
+                                         ref_point=self.ref_point4, flag=0)
 
         # Decoder
         self.upsample_0 = upsample(512, embed_dim * 8,
-                                   input_resolution=(8, 16))
+                                   input_resolution=self.res4)
         self.decoderlayer_0 = BasicPanoformerLayer(dim=embed_dim * 8,
                                                    output_dim=embed_dim * 16,
-                                                   input_resolution=(16, 32),
+                                                   input_resolution=self.res3,
                                                    depth=depths[5],
                                                    num_heads=num_heads[5],
                                                    win_size=win_size,
@@ -636,12 +644,12 @@ class Panoformer(nn.Module):
                                                    norm_layer=norm_layer,
                                                    use_checkpoint=use_checkpoint,
                                                    token_projection=token_projection, token_mlp=token_mlp,
-                                                   se_layer=se_layer, ref_point=self.ref_point16x32, flag=1)
+                                                   se_layer=se_layer, ref_point=self.ref_point3, flag=1)
         self.upsample_1 = upsample(512, 128,
-                                   input_resolution=(16, 32))
+                                   input_resolution=self.res3)
         self.decoderlayer_1 = BasicPanoformerLayer(dim=128,
                                                    output_dim=embed_dim * 8,
-                                                   input_resolution=(32, 64),
+                                                   input_resolution=self.res2,
                                                    depth=depths[6],
                                                    num_heads=num_heads[6],
                                                    win_size=win_size,
@@ -652,12 +660,12 @@ class Panoformer(nn.Module):
                                                    norm_layer=norm_layer,
                                                    use_checkpoint=use_checkpoint,
                                                    token_projection=token_projection, token_mlp=token_mlp,
-                                                   se_layer=se_layer, ref_point=self.ref_point32x64, flag=1)
+                                                   se_layer=se_layer, ref_point=self.ref_point2, flag=1)
         self.upsample_2 = upsample(256, 64,
-                                   input_resolution=(32, 64))
+                                   input_resolution=self.res2)
         self.decoderlayer_2 = BasicPanoformerLayer(dim=64,
                                                    output_dim=embed_dim * 4,
-                                                   input_resolution=(64, 128),
+                                                   input_resolution=self.res1,
                                                    depth=depths[7],
                                                    num_heads=num_heads[7],
                                                    win_size=win_size,
@@ -668,11 +676,11 @@ class Panoformer(nn.Module):
                                                    norm_layer=norm_layer,
                                                    use_checkpoint=use_checkpoint,
                                                    token_projection=token_projection, token_mlp=token_mlp,
-                                                   se_layer=se_layer, ref_point=self.ref_point64x128, flag=1)
-        self.upsample_3 = upsample(128, 32, input_resolution=(64, 128))
+                                                   se_layer=se_layer, ref_point=self.ref_point1, flag=1)
+        self.upsample_3 = upsample(128, 32, input_resolution=self.res1)
         self.decoderlayer_3 = BasicPanoformerLayer(dim=32,
                                                    output_dim=embed_dim * 2,
-                                                   input_resolution=(128, 256),
+                                                   input_resolution=self.res0,
                                                    depth=depths[8],
                                                    num_heads=num_heads[8],
                                                    win_size=win_size,
@@ -683,11 +691,11 @@ class Panoformer(nn.Module):
                                                    norm_layer=norm_layer,
                                                    use_checkpoint=use_checkpoint,
                                                    token_projection=token_projection, token_mlp=token_mlp,
-                                                   se_layer=se_layer, ref_point=self.ref_point128x256, flag=1)
-        self.upsample_4 = upsample(64, 32, input_resolution=(128, 256))
+                                                   se_layer=se_layer, ref_point=self.ref_point0, flag=1)
+        self.upsample_4 = upsample(64, 32, input_resolution=self.res0)
         self.decoderlayer_4 = BasicPanoformerLayer(dim=32,
                                                    output_dim=embed_dim * 2,
-                                                   input_resolution=(256, 512),
+                                                   input_resolution=self.out_res,
                                                    depth=depths[8],
                                                    num_heads=num_heads[8],
                                                    win_size=win_size,
@@ -698,7 +706,7 @@ class Panoformer(nn.Module):
                                                    norm_layer=norm_layer,
                                                    use_checkpoint=use_checkpoint,
                                                    token_projection=token_projection, token_mlp=token_mlp,
-                                                   se_layer=se_layer, ref_point=self.ref_point256x512, flag=1)
+                                                   se_layer=se_layer, ref_point=self.ref_point_out, flag=1)
 
         self.apply(self._init_weights)
 
@@ -728,14 +736,14 @@ class Panoformer(nn.Module):
         rgb = x
         rgbw = torch.cat((rgb, w), 1)
         # rgbw1 = torch.cat((rgb, w1), 1)
-        f = self.encoder.conv1(rgbw).cuda()
+        f = self.encoder.conv1(rgbw)
         f = self.encoder.relu(self.encoder.bn1(f))  # 1 ,64,128,256 输出通道是64
         fc0 = f
-        f = self.encoder.maxpool(f).cuda()  #
-        fc1 = self.encoder.layer1(f).cuda()  # 1，64，64，128
-        fc2 = self.encoder.layer2(fc1).cuda()  # 1，128，32x64
-        fc3 = self.encoder.layer3(fc2).cuda()  # 1，256，16x32
-        fc4 = self.encoder.layer4(fc3).cuda()  # 1，512，8x16
+        f = self.encoder.maxpool(f)  #
+        fc1 = self.encoder.layer1(f)  # 1，64，64，128
+        fc2 = self.encoder.layer2(fc1)  # 1，128，32x64
+        fc3 = self.encoder.layer3(fc2)  # 1，256，16x32
+        fc4 = self.encoder.layer4(fc3)  # 1，512，8x16
 
         y = self.input_proj(rgbw)#1, 32768, 32;  32768=128x256
         y = self.pos_drop(y)#1, 32768, 32
@@ -753,12 +761,12 @@ class Panoformer(nn.Module):
         conv4 = self.conv(pool3)#1, 128,512
 
 
-        #操作4 新的融合模块
-        conv4 = conv4.reshape(p, 8, 16, 512).permute(0, 3, 1, 2).contiguous()
-        conv3 = conv3.reshape(p, 16, 32, 256).permute(0, 3, 1, 2).contiguous()
-        conv2 = conv2.reshape(p, 32, 64, 128).permute(0, 3, 1, 2).contiguous()
-        conv1 = conv1.reshape(p, 64, 128, 64).permute(0, 3, 1, 2).contiguous()
-        conv0 = conv0.reshape(p, 128, 256, 32).permute(0, 3, 1, 2).contiguous()
+        # 操作4 新的融合模块
+        conv4 = conv4.reshape(p, self.res4[0], self.res4[1], 512).permute(0, 3, 1, 2).contiguous()
+        conv3 = conv3.reshape(p, self.res3[0], self.res3[1], 256).permute(0, 3, 1, 2).contiguous()
+        conv2 = conv2.reshape(p, self.res2[0], self.res2[1], 128).permute(0, 3, 1, 2).contiguous()
+        conv1 = conv1.reshape(p, self.res1[0], self.res1[1], 64).permute(0, 3, 1, 2).contiguous()
+        conv0 = conv0.reshape(p, self.res0[0], self.res0[1], 32).permute(0, 3, 1, 2).contiguous()
 
         fus0 = self.fusion0(fc4, conv4)#1, 512, 8,16
         fus1 = self.fusion1(fc3, conv3)#1, 256, 16,32
@@ -767,31 +775,31 @@ class Panoformer(nn.Module):
         fus4 = self.fusion4(fc0, conv0)#1,32,128,256
 
         #解码
-        fus00 = fus0.reshape(p, 512, 128)
+        fus00 = fus0.reshape(p, 512, self.res4[0] * self.res4[1])
         fus00 = fus00.permute(0, 2, 1).contiguous()
 
         d0 = self.upsample_0(fus00)
         d0 = self.decoderlayer_0(d0)
 
-        fus11 = fus1.reshape(p, 256, 512)
+        fus11 = fus1.reshape(p, 256, self.res3[0] * self.res3[1])
         fus11 = fus11.permute(0, 2, 1).contiguous()
         d1 = torch.cat((d0, fus11), -1)
         d1 = self.upsample_1(d1)
         d1 = self.decoderlayer_1(d1)
 
-        fus21 = fus2.reshape(p, 128, 2048)
+        fus21 = fus2.reshape(p, 128, self.res2[0] * self.res2[1])
         fus21 = fus21.permute(0, 2, 1).contiguous()
         d2 = torch.cat((d1, fus21), -1)
         d2 = self.upsample_2(d2)
         d2 = self.decoderlayer_2(d2)
 
-        fus31 = fus3.reshape(p, 64, 8192)
+        fus31 = fus3.reshape(p, 64, self.res1[0] * self.res1[1])
         fus31 = fus31.permute(0, 2, 1).contiguous()
         d3 = torch.cat((d2, fus31), -1)
         d3 = self.upsample_3(d3)
         d3 = self.decoderlayer_3(d3)
 
-        fus41 = fus4.reshape(p, 32, 32768)
+        fus41 = fus4.reshape(p, 32, self.res0[0] * self.res0[1])
         fus41 = fus41.permute(0, 2, 1).contiguous()
         d4 = torch.cat((d3, fus41), -1)
         d4 = self.upsample_4(d4)

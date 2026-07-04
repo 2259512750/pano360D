@@ -172,9 +172,21 @@ def build_model_from_config(config):
     return make(config["model"]).eval()
 
 
+def override_arch_path(config, arch_path):
+    if arch_path is None:
+        return
+    model_args = config.setdefault("model", {}).setdefault("args", {})
+    model_args["arch_path"] = arch_path
+
+
 def main():
     parser = argparse.ArgumentParser(description="Measure pano360D model params and pure-forward latency.")
     parser.add_argument("--config", required=True)
+    parser.add_argument(
+        "--arch_path",
+        default=None,
+        help="Override model.args.arch_path, useful for measuring arch_small/base/large with one test config.",
+    )
     parser.add_argument("--height", type=int, default=None)
     parser.add_argument("--width", type=int, default=None)
     parser.add_argument("--batch_size", type=int, default=1)
@@ -197,6 +209,7 @@ def main():
 
     with open(args.config, "r", encoding="utf-8") as f:
         config = yaml.load(f, Loader=yaml.FullLoader)
+    override_arch_path(config, args.arch_path)
 
     latency_device = resolve_device(args.device)
     flops_device = resolve_device(args.flops_device)
@@ -246,6 +259,7 @@ def main():
     row = {
         "model": model_name,
         "dataset": dataset_name,
+        "arch_path": config.get("model", {}).get("args", {}).get("arch_path", ""),
         "input_size": f"{height}x{width}",
         "batch_size": args.batch_size,
         "precision": "amp" if args.amp else "fp32",

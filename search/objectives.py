@@ -11,6 +11,19 @@ from .genotype import config_key, normalize_config
 from .latency import measure_latency_ms
 
 
+DECODER_PARAM_PREFIXES = (
+    "conv_adapter.",
+    "layer_3.",
+    "up_3.",
+    "layer_2.",
+    "up_2.",
+    "layer_1.",
+    "up_1.",
+    "layer_0.",
+    "disp_head.",
+)
+
+
 def build_dataset_and_loader(config: Mapping):
     import datasets
     from torch.utils.data import DataLoader
@@ -131,10 +144,17 @@ def _count_active_decoder_params(model_ref, cfg: Mapping) -> int:
 
 
 def build_param_counter(model_ref):
-    total_params = sum(p.numel() for p in model_ref.parameters())
-    max_cfg = model_ref.max_config if hasattr(model_ref, "max_config") else model_ref.sample_config(mode="max")
-    max_elastic = _count_active_decoder_params(model_ref, max_cfg)
-    constant_params = int(total_params - max_elastic)
+    # Count deployable subnet params, not supernet storage params.  The supernet
+    # decoder stores extra elastic channels / alternative FFNs that are not
+    # exported into a fixed searched subnet, so subtracting a max active decoder
+    # from the full supernet would overestimate every candidate.
+    constant_params = int(
+        sum(
+            p.numel()
+            for name, p in model_ref.named_parameters()
+            if not name.startswith(DECODER_PARAM_PREFIXES)
+        )
+    )
 
     def count_fn(cfg: Mapping) -> Dict[str, float]:
         active = _count_active_decoder_params(model_ref, cfg)
